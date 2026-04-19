@@ -9,7 +9,10 @@ do
     fi
 
     if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
-        python3 scripts/check_no_credentials.py --commits "$local_sha" --not --all
+        commit_list=$(git rev-list "$local_sha" --not --all)
+        if [ -n "$commit_list" ]; then
+            python3 scripts/check_no_credentials.py --commits $commit_list
+        fi
     else
         python3 scripts/check_no_credentials.py --commits "$remote_sha..$local_sha"
     fi
