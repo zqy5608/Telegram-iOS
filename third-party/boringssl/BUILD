@@ -12,7 +12,7 @@
 # OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 # CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. */
 
-#load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load(
     ":BUILD.generated.bzl",
     "crypto_headers",
@@ -180,7 +180,9 @@ cc_library(
 cc_library(
     name = "ssl",
     srcs = ssl_sources + ssl_internal_headers,
+    hdrs = ssl_headers,
     copts = boringssl_copts_cxx,
+    includes = ["src/include"],
     visibility = ["//visibility:public"],
     deps = [
         ":crypto",

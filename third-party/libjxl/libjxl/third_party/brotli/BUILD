@@ -1,3 +1,5 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
 # Description:
 #   Brotli is a generic-purpose lossless compression algorithm.
 

@@ -1,3 +1,5 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
 
 absl_headers = [
     "absl/container/internal/layout.h",

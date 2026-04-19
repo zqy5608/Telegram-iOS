@@ -48,14 +48,17 @@ if [ "${ARCH}" = "linux_x86_64" ] || [ "${ARCH}" = "linux_arm64" ]; then
   exit 0
 elif [ "${ARCH}" == "x86_64" ]; then
   PLATFORM="iphonesimulator"
-  EXTRA_CFLAGS="-arch ${ARCH}"
+  MIN_VERSION_FLAG="-mios-simulator-version-min=${MINIOSVERSION}"
+  EXTRA_CFLAGS="-arch ${ARCH} --target=x86_64-apple-ios${MINIOSVERSION}-simulator"
   EXTRA_CONFIG="--host=x86_64-apple-darwin"
 elif [ "${ARCH}" == "sim_arm64" ]; then
   PLATFORM="iphonesimulator"
-  EXTRA_CFLAGS="-arch arm64 --target=arm64-apple-ios$MINIOSVERSION-simulator"
+  MIN_VERSION_FLAG="-mios-simulator-version-min=${MINIOSVERSION}"
+  EXTRA_CFLAGS="-arch arm64 --target=arm64-apple-ios${MINIOSVERSION}-simulator"
   EXTRA_CONFIG="--host=arm-apple-darwin20"
 else
   PLATFORM="iphoneos"
+  MIN_VERSION_FLAG="-miphoneos-version-min=${MINIOSVERSION}"
   EXTRA_CFLAGS="-arch ${ARCH}"
   EXTRA_CONFIG="--host=arm-apple-darwin"
 fi
@@ -66,8 +69,8 @@ mkdir -p "${INTERDIR}"
 
 ./configure --disable-shared --enable-static --with-pic --disable-extra-programs --disable-doc --disable-asm --enable-intrinsics ${EXTRA_CONFIG} \
   --prefix="${INTERDIR}" \
-  LDFLAGS="$LDFLAGS ${OPT_LDFLAGS} -fPIE -miphoneos-version-min=${MINIOSVERSION} -L${OUTPUTDIR}/lib" \
-  CFLAGS="$CFLAGS ${EXTRA_CFLAGS} ${OPT_CFLAGS} -fPIE -miphoneos-version-min=${MINIOSVERSION} -I${OUTPUTDIR}/include -isysroot ${SDK_PATH}" \
+  LDFLAGS="$LDFLAGS ${OPT_LDFLAGS} -fPIE ${MIN_VERSION_FLAG} -L${OUTPUTDIR}/lib" \
+  CFLAGS="$CFLAGS ${EXTRA_CFLAGS} ${OPT_CFLAGS} -fPIE ${MIN_VERSION_FLAG} -I${OUTPUTDIR}/include -isysroot ${SDK_PATH}" \
 
 make -j
 make install

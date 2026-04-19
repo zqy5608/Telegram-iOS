@@ -4,6 +4,7 @@ import Display
 import AsyncDisplayKit
 import Postbox
 import TelegramCore
+import TelegramUIPreferences
 import SwiftSignalKit
 import TelegramPresentationData
 import AccountContext
@@ -89,6 +90,10 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     
     private var applicationInFocusDisposable: Disposable?
     private var storyUploadEventsDisposable: Disposable?
+    private var rootTabSettingsDisposable: Disposable?
+
+    private var rootTabSettings = TelegramRootTabSettings.defaultSettings
+    private var currentShowCallsTab = true
     
     override public var minimizedContainer: MinimizedContainer? {
         didSet {
@@ -136,6 +141,22 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
                 moveStorySource(engine: self.context.engine, peerId: self.context.account.peerId, from: Int64(stableId), to: Int64(id))
             })
         }
+
+        self.rootTabSettingsDisposable = (context.sharedContext.accountManager.sharedData(keys: [
+            ApplicationSpecificSharedDataKeys.rootTabSettings
+        ])
+        |> deliverOnMainQueue).startStrict(next: { [weak self] sharedData in
+            guard let self else {
+                return
+            }
+            let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.rootTabSettings]?.get(TelegramRootTabSettings.self) ?? TelegramRootTabSettings.defaultSettings
+            if self.rootTabSettings != settings {
+                self.rootTabSettings = settings
+                if self.rootTabController != nil {
+                    self.updateRootControllers(showCallsTab: self.currentShowCallsTab)
+                }
+            }
+        })
     }
     
     required public init(coder aDecoder: NSCoder) {
@@ -147,6 +168,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.presentationDataDisposable?.dispose()
         self.applicationInFocusDisposable?.dispose()
         self.storyUploadEventsDisposable?.dispose()
+        self.rootTabSettingsDisposable?.dispose()
     }
     
     public func getContactsController() -> ViewController? {
@@ -198,8 +220,45 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     
         super.containerLayoutUpdated(layout, transition: transition)
     }
+
+    private func rootControllers(showCallsTab: Bool, contactsController: ContactsController, callListController: CallListController, chatListController: ChatListController, accountSettingsController: ViewController) -> [ViewController] {
+        var controllers: [ViewController] = []
+        for tab in TelegramRootTab.sanitizedVisibleTabs(self.rootTabSettings.visibleTabs) {
+            switch tab {
+            case .contacts:
+                controllers.append(contactsController)
+            case .calls:
+                if showCallsTab {
+                    controllers.append(callListController)
+                }
+            case .chats:
+                controllers.append(chatListController)
+            case .settings:
+                controllers.append(accountSettingsController)
+            }
+        }
+        if controllers.isEmpty {
+            controllers.append(accountSettingsController)
+        }
+        return controllers
+    }
+
+    private func selectedIndex(in controllers: [ViewController], preferredController: ViewController?, chatListController: ViewController?, accountSettingsController: ViewController?) -> Int {
+        if let preferredController, let index = controllers.firstIndex(where: { $0 === preferredController }) {
+            return index
+        }
+        if let chatListController, let index = controllers.firstIndex(where: { $0 === chatListController }) {
+            return index
+        }
+        if let accountSettingsController, let index = controllers.firstIndex(where: { $0 === accountSettingsController }) {
+            return index
+        }
+        return 0
+    }
     
     public func addRootControllers(showCallsTab: Bool) {
+        self.currentShowCallsTab = showCallsTab
+
         let tabBarController = TabBarControllerImpl(theme: self.presentationData.theme, strings: self.presentationData.strings)
         tabBarController.navigationPresentation = .master
         let chatListController = self.context.sharedContext.makeChatListController(context: self.context, location: .chatList(groupId: .root), controlsHistoryPreload: true, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: !GlobalExperimentalSettings.isAppStoreBuild)
@@ -207,19 +266,11 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             chatListController.tabBarItem.badgeValue = sharedContext.switchingData.chatListBadge
         }
         let callListController = CallListController(context: self.context, mode: .tab)
-        
-        var controllers: [ViewController] = []
-        
+
         let contactsController = ContactsController(context: self.context)
         contactsController.switchToChatsController = {  [weak self] in
             self?.openChatsController(activateSearch: false)
         }
-        controllers.append(contactsController)
-        
-        if showCallsTab {
-            controllers.append(callListController)
-        }
-        controllers.append(chatListController)
         
         var restoreSettignsController: (ViewController & SettingsController)?
         if let sharedContext = self.context.sharedContext as? SharedAccountContextImpl {
@@ -238,9 +289,11 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             strongSelf.pushViewController(debugController(sharedContext: strongSelf.context.sharedContext, context: strongSelf.context))
         }
         accountSettingsController.parentController = self
-        controllers.append(accountSettingsController)
+
+        let controllers = self.rootControllers(showCallsTab: showCallsTab, contactsController: contactsController, callListController: callListController, chatListController: chatListController, accountSettingsController: accountSettingsController)
+        let preferredController: ViewController? = restoreSettignsController != nil ? accountSettingsController : chatListController
                 
-        tabBarController.setControllers(controllers, selectedIndex: restoreSettignsController != nil ? (controllers.count - 1) : (controllers.count - 2))
+        tabBarController.setControllers(controllers, selectedIndex: self.selectedIndex(in: controllers, preferredController: preferredController, chatListController: chatListController, accountSettingsController: accountSettingsController))
         
         self.contactsController = contactsController
         self.callListController = callListController
@@ -251,18 +304,23 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
         
     public func updateRootControllers(showCallsTab: Bool) {
-        guard let rootTabController = self.rootTabController as? TabBarControllerImpl else {
+        self.currentShowCallsTab = showCallsTab
+
+        guard let rootTabController = self.rootTabController as? TabBarControllerImpl,
+              let contactsController = self.contactsController,
+              let callListController = self.callListController,
+              let chatListController = self.chatListController,
+              let accountSettingsController = self.accountSettingsController else {
             return
         }
-        var controllers: [ViewController] = []
-        controllers.append(self.contactsController!)
-        if showCallsTab {
-            controllers.append(self.callListController!)
+
+        var preferredController: ViewController?
+        if rootTabController.selectedIndex >= 0 && rootTabController.selectedIndex < rootTabController.controllers.count {
+            preferredController = rootTabController.controllers[rootTabController.selectedIndex]
         }
-        controllers.append(self.chatListController!)
-        controllers.append(self.accountSettingsController!)
-        
-        rootTabController.setControllers(controllers, selectedIndex: nil)
+
+        let controllers = self.rootControllers(showCallsTab: showCallsTab, contactsController: contactsController, callListController: callListController, chatListController: chatListController, accountSettingsController: accountSettingsController)
+        rootTabController.setControllers(controllers, selectedIndex: self.selectedIndex(in: controllers, preferredController: preferredController, chatListController: chatListController, accountSettingsController: accountSettingsController))
     }
     
     public func openChatsController(activateSearch: Bool, filter: ChatListSearchFilter = .chats, query: String? = nil) {

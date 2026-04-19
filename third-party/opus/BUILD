@@ -1,3 +1,6 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:objc_library.bzl", "objc_library")
+
 
 headers = [
     "opus.h",
@@ -31,7 +34,9 @@ genrule(
         BUILD_ARCH="x86_64"
     elif [ "$(TARGET_CPU)" == "k8" ] || [ "$(TARGET_CPU)" == "x86_64" ]; then
         BUILD_ARCH="linux_x86_64"
-    elif [ "$(TARGET_CPU)" == "aarch64" ] || [ "$(TARGET_CPU)" == "arm64" ]; then
+    elif [ "$(TARGET_CPU)" == "aarch64" ]; then
+        BUILD_ARCH="sim_arm64"
+    elif [ "$(TARGET_CPU)" == "arm64" ]; then
         BUILD_ARCH="linux_arm64"
     else
         echo "Unsupported architecture $(TARGET_CPU)"

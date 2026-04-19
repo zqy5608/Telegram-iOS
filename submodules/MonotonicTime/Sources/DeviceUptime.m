@@ -1,6 +1,7 @@
 #import <MonotonicTime/DeviceUptime.h>
 
 #include <sys/sysctl.h>
+#include <limits.h>
 
 int32_t getDeviceUptimeSeconds(int32_t *bootTime) {
     struct timeval boottime;
@@ -14,9 +15,9 @@ int32_t getDeviceUptimeSeconds(int32_t *bootTime) {
     if (sysctl(mib, 2, &boottime, &size, NULL, 0) != -1 && boottime.tv_sec != 0) {
         uptime = now - boottime.tv_sec;
         if (bootTime != NULL) {
-            *bootTime = boottime.tv_sec;
+            *bootTime = (boottime.tv_sec > INT32_MAX) ? INT32_MAX : (int32_t)boottime.tv_sec;
         }
     }
 
-    return uptime;
+    return (uptime > INT32_MAX) ? INT32_MAX : (int32_t)uptime;
 }

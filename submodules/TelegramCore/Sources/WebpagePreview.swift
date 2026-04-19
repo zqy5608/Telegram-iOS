@@ -7,7 +7,7 @@ import LinkPresentation
 #if os(iOS)
 import UIKit
 #endif
-import CoreServices
+import UniformTypeIdentifiers
 
 public enum WebpagePreviewResult: Equatable {
     public struct Result: Equatable {
@@ -131,7 +131,13 @@ public func webpagePreviewWithProgress(account: Account, urls: [String], webpage
                                     }
                                     
                                     if let imageProvider = metadata.imageProvider {
-                                        imageProvider.loadFileRepresentation(forTypeIdentifier: kUTTypeImage as String, completionHandler: { imageUrl, _ in
+                                        let imageTypeIdentifier: String
+                                        if #available(iOS 14.0, macOS 11.0, *) {
+                                            imageTypeIdentifier = UTType.image.identifier
+                                        } else {
+                                            imageTypeIdentifier = "public.image"
+                                        }
+                                        imageProvider.loadFileRepresentation(forTypeIdentifier: imageTypeIdentifier, completionHandler: { imageUrl, _ in
                                             guard let imageUrl, let imageData = try? Data(contentsOf: imageUrl) else {
                                                 completeWithImage(nil)
                                                 return

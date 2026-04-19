@@ -52,6 +52,8 @@ private enum ApplicationSpecificSharedDataKeyValues: Int32 {
     case mediaDisplaySettings = 20
     case updateSettings = 21
     case chatSettings = 22
+    case appearancePresetSettings = 23
+    case rootTabSettings = 24
 }
 
 public struct ApplicationSpecificSharedDataKeys {
@@ -78,6 +80,8 @@ public struct ApplicationSpecificSharedDataKeys {
     public static let mediaDisplaySettings = applicationSpecificPreferencesKey(ApplicationSpecificSharedDataKeyValues.mediaDisplaySettings.rawValue)
     public static let updateSettings = applicationSpecificPreferencesKey(ApplicationSpecificSharedDataKeyValues.updateSettings.rawValue)
     public static let chatSettings = applicationSpecificPreferencesKey(ApplicationSpecificSharedDataKeyValues.chatSettings.rawValue)
+    public static let appearancePresetSettings = applicationSpecificPreferencesKey(ApplicationSpecificSharedDataKeyValues.appearancePresetSettings.rawValue)
+    public static let rootTabSettings = applicationSpecificPreferencesKey(ApplicationSpecificSharedDataKeyValues.rootTabSettings.rawValue)
 }
 
 private enum ApplicationSpecificItemCacheCollectionIdValues: Int8 {

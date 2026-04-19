@@ -1,0 +1,16 @@
+#!/bin/sh
+
+set -e
+
+while read local_ref local_sha remote_ref remote_sha
+do
+    if [ -z "$local_sha" ]; then
+        continue
+    fi
+
+    if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+        python3 scripts/check_no_credentials.py --commits "$local_sha" --not --all
+    else
+        python3 scripts/check_no_credentials.py --commits "$remote_sha..$local_sha"
+    fi
+done

@@ -1,3 +1,6 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:objc_library.bzl", "objc_library")
+
 
 generated_headers = [
     "vcs_version.h",
@@ -48,6 +51,8 @@ genrule(
     if [ "$(TARGET_CPU)" == "ios_arm64" ]; then
         BUILD_ARCH="arm64"
     elif [ "$(TARGET_CPU)" == "ios_sim_arm64" ]; then
+        BUILD_ARCH="sim_arm64"
+    elif [ "$(TARGET_CPU)" == "aarch64" ]; then
         BUILD_ARCH="sim_arm64"
     else
         echo "Unsupported architecture $(TARGET_CPU)"

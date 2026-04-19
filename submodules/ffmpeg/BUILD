@@ -1,3 +1,7 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+load("@rules_cc//cc:objc_library.bzl", "objc_library")
+
 
 ffmpeg_header_paths = [
     "libavutil/hwcontext.h",
@@ -269,6 +273,9 @@ genrule(
         if [ "$(TARGET_CPU)" == "ios_arm64" ]; then
             BUILD_ARCH="arm64"
         elif [ "$(TARGET_CPU)" == "ios_sim_arm64" ]; then
+            BUILD_ARCH="sim_arm64"
+            VARIANT="debug"
+        elif [ "$(TARGET_CPU)" == "aarch64" ]; then
             BUILD_ARCH="sim_arm64"
             VARIANT="debug"
         else

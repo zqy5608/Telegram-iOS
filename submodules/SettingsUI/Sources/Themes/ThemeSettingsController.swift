@@ -28,6 +28,8 @@ import DeviceModel
 private final class ThemeSettingsControllerArguments {
     let context: AccountContext
     let selectTheme: (PresentationThemeReference) -> Void
+    let openStylePresetOptions: () -> Void
+    let openTabsSettings: () -> Void
     let openThemeSettings: () -> Void
     let openWallpaperSettings: () -> Void
     let openNameColorSettings: () -> Void
@@ -49,6 +51,8 @@ private final class ThemeSettingsControllerArguments {
     init(
         context: AccountContext,
         selectTheme: @escaping (PresentationThemeReference) -> Void,
+        openStylePresetOptions: @escaping () -> Void,
+        openTabsSettings: @escaping () -> Void,
         openThemeSettings: @escaping () -> Void,
         openWallpaperSettings: @escaping () -> Void,
         openNameColorSettings: @escaping () -> Void,
@@ -69,6 +73,8 @@ private final class ThemeSettingsControllerArguments {
     ) {
         self.context = context
         self.selectTheme = selectTheme
+        self.openStylePresetOptions = openStylePresetOptions
+        self.openTabsSettings = openTabsSettings
         self.openThemeSettings = openThemeSettings
         self.openWallpaperSettings = openWallpaperSettings
         self.openNameColorSettings = openNameColorSettings
@@ -137,6 +143,8 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
     case powerSaving
     case stickersAndEmoji
     case otherHeader(PresentationTheme, String)
+    case stylePreset(PresentationTheme, String, String)
+    case tabs(PresentationTheme, String, String)
     case sendWithCmdEnter(PresentationTheme, String, Bool)
     case showNextMediaOnTap(PresentationTheme, String, Bool)
     case showNextMediaOnTapInfo(PresentationTheme, String)
@@ -153,7 +161,7 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 return ThemeSettingsControllerSection.icon.rawValue
             case .powerSaving, .stickersAndEmoji:
                 return ThemeSettingsControllerSection.message.rawValue
-            case .otherHeader, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo:
+            case .otherHeader, .stylePreset, .tabs, .sendWithCmdEnter, .showNextMediaOnTap, .showNextMediaOnTapInfo:
                 return ThemeSettingsControllerSection.other.rawValue
         }
     }
@@ -190,12 +198,16 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
             return 13
         case .otherHeader:
             return 14
-        case .sendWithCmdEnter:
+        case .stylePreset:
             return 15
-        case .showNextMediaOnTap:
+        case .tabs:
             return 16
-        case .showNextMediaOnTapInfo:
+        case .sendWithCmdEnter:
             return 17
+        case .showNextMediaOnTap:
+            return 18
+        case .showNextMediaOnTapInfo:
+            return 19
         }
     }
     
@@ -287,6 +299,18 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 }
             case let .otherHeader(lhsTheme, lhsText):
                 if case let .otherHeader(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                    return true
+                } else {
+                    return false
+                }
+            case let .stylePreset(lhsTheme, lhsTitle, lhsValue):
+                if case let .stylePreset(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .tabs(lhsTheme, lhsTitle, lhsValue):
+                if case let .tabs(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
                     return true
                 } else {
                     return false
@@ -385,6 +409,14 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 })
             case let .otherHeader(_, text):
                 return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+            case let .stylePreset(_, title, value):
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: nil, title: title, label: value, labelStyle: .text, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                    arguments.openStylePresetOptions()
+                })
+            case let .tabs(_, title, value):
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: nil, title: title, label: value, labelStyle: .text, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                    arguments.openTabsSettings()
+                })
             case let .sendWithCmdEnter(_, title, value):
                 return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                     arguments.toggleSendWithCmdEnter(value)
@@ -402,6 +434,8 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
 private func themeSettingsControllerEntries(
     presentationData: PresentationData,
     presentationThemeSettings: PresentationThemeSettings,
+    appearancePreset: TelegramAppearancePreset,
+    rootTabSettings: TelegramRootTabSettings,
     chatSettings: ChatSettings,
     mediaSettings: MediaDisplaySettings,
     themeReference: PresentationThemeReference,
@@ -489,6 +523,8 @@ private func themeSettingsControllerEntries(
     }
     
     entries.append(.otherHeader(presentationData.theme, strings.Appearance_Other.uppercased()))
+    entries.append(.stylePreset(presentationData.theme, "Style Preset", appearancePreset.title))
+    entries.append(.tabs(presentationData.theme, "Tabs", "\(TelegramRootTab.sanitizedVisibleTabs(rootTabSettings.visibleTabs).count) visible"))
     if DeviceModel.current.isIpad {
         entries.append(.sendWithCmdEnter(presentationData.theme, strings.Appearance_SendWithCmdEnter, chatSettings.sendWithCmdEnter))
     }
@@ -503,6 +539,54 @@ public protocol ThemeSettingsController {
 }
 
 private final class ThemeSettingsControllerImpl: ItemListController, ThemeSettingsController {
+}
+
+private func themeAccentColorForAppearancePreset(_ preset: TelegramAppearancePreset) -> PresentationThemeAccentColor? {
+    switch preset {
+    case .default:
+        return nil
+    case .paper:
+        return PresentationThemeAccentColor(index: 501, baseColor: .custom, accentColor: 0x63788f)
+    case .blackGold:
+        return PresentationThemeAccentColor(index: 502, baseColor: .custom, accentColor: 0xc5a047)
+    }
+}
+
+private func applyAppearancePreset(to settings: PresentationThemeSettings, preset: TelegramAppearancePreset, autoNightModeTriggered: Bool) -> PresentationThemeSettings {
+    switch preset {
+    case .default:
+        let currentTheme = autoNightModeTriggered ? settings.automaticThemeSwitchSetting.theme : settings.theme
+        let generalThemeReference = currentTheme.generalThemeReference
+        var themeSpecificAccentColors = settings.themeSpecificAccentColors
+        themeSpecificAccentColors[generalThemeReference.index] = nil
+        return settings.withUpdatedThemeSpecificAccentColors(themeSpecificAccentColors)
+    case .paper, .blackGold:
+        let targetTheme: PresentationThemeReference
+        switch preset {
+        case .paper:
+            targetTheme = .builtin(.dayClassic)
+        case .blackGold:
+            targetTheme = .builtin(.nightAccent)
+        case .default:
+            targetTheme = settings.theme
+        }
+
+        var updatedTheme = settings.theme
+        var updatedAutomaticThemeSwitchSetting = settings.automaticThemeSwitchSetting
+        if autoNightModeTriggered {
+            updatedAutomaticThemeSwitchSetting.theme = targetTheme
+        } else {
+            updatedTheme = targetTheme
+        }
+
+        var themeSpecificAccentColors = settings.themeSpecificAccentColors
+        themeSpecificAccentColors[targetTheme.index] = themeAccentColorForAppearancePreset(preset)
+
+        return settings
+            .withUpdatedTheme(updatedTheme)
+            .withUpdatedAutomaticThemeSwitchSetting(updatedAutomaticThemeSwitchSetting)
+            .withUpdatedThemeSpecificAccentColors(themeSpecificAccentColors)
+    }
 }
 
 public func themeSettingsController(context: AccountContext, focusOnItemTag: ThemeSettingsEntryTag? = nil) -> ViewController {
@@ -572,6 +656,35 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
     
     let arguments = ThemeSettingsControllerArguments(context: context, selectTheme: { theme in
         selectThemeImpl?(theme)
+    }, openStylePresetOptions: {
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let actionSheet = ActionSheetController(presentationData: presentationData)
+        let presets: [TelegramAppearancePreset] = [.default, .paper, .blackGold]
+        let presetItems: [ActionSheetItem] = presets.map { preset in
+            ActionSheetButtonItem(title: preset.title, color: .accent, action: { [weak actionSheet] in
+                actionSheet?.dismissAnimated()
+                let _ = updateAppearancePresetSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+                    return current.withUpdatedPreset(preset)
+                }).start()
+                let autoNightModeTriggered = context.sharedContext.currentPresentationData.with { $0 }.autoNightModeTriggered
+                let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+                    return applyAppearancePreset(to: current, preset: preset, autoNightModeTriggered: autoNightModeTriggered)
+                }).start(completed: {
+                    presentCrossfadeControllerImpl?(true)
+                })
+            })
+        }
+        actionSheet.setItemGroups([
+            ActionSheetItemGroup(items: presetItems),
+            ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: presentationData.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak actionSheet] in
+                    actionSheet?.dismissAnimated()
+                })
+            ])
+        ])
+        presentControllerImpl?(actionSheet, nil)
+    }, openTabsSettings: {
+        pushControllerImpl?(rootTabSettingsController(context: context))
     }, openThemeSettings: {
         pushControllerImpl?(themePickerController(context: context))
     }, openWallpaperSettings: {
@@ -1097,6 +1210,8 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         context.sharedContext.presentationData,
         context.sharedContext.accountManager.sharedData(keys: [
             ApplicationSpecificSharedDataKeys.presentationThemeSettings,
+            ApplicationSpecificSharedDataKeys.appearancePresetSettings,
+            ApplicationSpecificSharedDataKeys.rootTabSettings,
             ApplicationSpecificSharedDataKeys.chatSettings,
             ApplicationSpecificSharedDataKeys.mediaDisplaySettings,
             SharedDataKeys.chatThemes
@@ -1111,6 +1226,8 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
     )
     |> map { presentationData, sharedData, cloudThemes, availableAppIcons, currentAppIconName, removedThemeIndexes, animatedEmojiStickers, peerView, accountPeer -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.presentationThemeSettings]?.get(PresentationThemeSettings.self) ?? PresentationThemeSettings.defaultSettings
+        let appearancePreset = sharedData.entries[ApplicationSpecificSharedDataKeys.appearancePresetSettings]?.get(AppearancePresetSettings.self)?.preset ?? AppearancePresetSettings.defaultSettings.preset
+        let rootTabSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.rootTabSettings]?.get(TelegramRootTabSettings.self) ?? TelegramRootTabSettings.defaultSettings
         let chatSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.chatSettings]?.get(ChatSettings.self) ?? ChatSettings.defaultSettings
         let mediaSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.mediaDisplaySettings]?.get(MediaDisplaySettings.self) ?? MediaDisplaySettings.defaultSettings
         
@@ -1151,7 +1268,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         chatThemes.insert(.builtin(.dayClassic), at: 0)
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.Appearance_Title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: themeSettingsControllerEntries(presentationData: presentationData, presentationThemeSettings: settings, chatSettings: chatSettings, mediaSettings: mediaSettings, themeReference: themeReference, availableThemes: availableThemes, availableAppIcons: availableAppIcons, currentAppIconName: currentAppIconName, isPremium: isPremium, chatThemes: chatThemes, animatedEmojiStickers: animatedEmojiStickers, accountPeer: accountPeer, nameColors: context.peerNameColors), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: themeSettingsControllerEntries(presentationData: presentationData, presentationThemeSettings: settings, appearancePreset: appearancePreset, rootTabSettings: rootTabSettings, chatSettings: chatSettings, mediaSettings: mediaSettings, themeReference: themeReference, availableThemes: availableThemes, availableAppIcons: availableAppIcons, currentAppIconName: currentAppIconName, isPremium: isPremium, chatThemes: chatThemes, animatedEmojiStickers: animatedEmojiStickers, accountPeer: accountPeer, nameColors: context.peerNameColors), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: false)
         
         return (controllerState, (listState, arguments))
     }
@@ -1235,6 +1352,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         }
     }
     selectThemeImpl = { theme in
+        let _ = updateAppearancePresetSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+            return current.withUpdatedPreset(.default)
+        }).start()
+
         guard let presentationTheme = makePresentationTheme(mediaBox: context.sharedContext.accountManager.mediaBox, themeReference: theme) else {
             return
         }
@@ -1318,6 +1439,10 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         pushControllerImpl?(controller)
     }
     selectAccentColorImpl = { accentColor in
+        let _ = updateAppearancePresetSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+            return current.withUpdatedPreset(.default)
+        }).start()
+
         var wallpaperSignal: Signal<TelegramWallpaper?, NoError> = .single(nil)
         if let colorWallpaper = accentColor?.wallpaper, case let .file(file) = colorWallpaper {
             wallpaperSignal = cachedWallpaper(account: context.account, slug: file.slug, settings: colorWallpaper.settings)
