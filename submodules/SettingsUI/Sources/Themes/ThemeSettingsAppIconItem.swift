@@ -402,8 +402,20 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                                     name = item.strings.Appearance_AppIconBlack
                                 case "PremiumTurbo":
                                     name = item.strings.Appearance_AppIconTurbo
+                                case "PaperIcon":
+                                    name = localizedAppearanceAppIconTitle(icon.name, strings: item.strings)
+                                    bordered = false
+                                case "BlackGoldIcon":
+                                    name = localizedAppearanceAppIconTitle(icon.name, strings: item.strings)
+                                    bordered = false
+                                case "MinimalIcon":
+                                    name = localizedAppearanceAppIconTitle(icon.name, strings: item.strings)
+                                    bordered = false
+                                case "RetroIcon":
+                                    name = localizedAppearanceAppIconTitle(icon.name, strings: item.strings)
+                                    bordered = false
                                 default:
-                                    name = icon.name
+                                    name = localizedAppearanceAppIconTitle(icon.name, strings: item.strings)
                             }
                         
                             imageNode.setup(theme: item.theme, icon: image, title: NSAttributedString(string: name, font: selected ? selectedTextFont : textFont, textColor: selected  ? item.theme.list.itemAccentColor : item.theme.list.itemPrimaryTextColor, paragraphAlignment: .center), locked: !item.isPremium && icon.isPremium, color: item.theme.list.itemPrimaryTextColor, bordered: bordered, selected: selected, action: {
@@ -428,4 +440,3 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
         self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
     }
 }
-

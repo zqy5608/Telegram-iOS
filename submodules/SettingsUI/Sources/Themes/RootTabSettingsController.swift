@@ -6,19 +6,18 @@ import TelegramUIPreferences
 import ItemListUI
 import ItemListPeerActionItem
 import AccountContext
-import AlertUI
 
 private final class RootTabSettingsControllerArguments {
-    let openVisibleTabOptions: (TelegramRootTab, [TelegramRootTab]) -> Void
-    let showHiddenTab: (TelegramRootTab, [TelegramRootTab]) -> Void
+    let hideVisibleTab: (TelegramRootTab) -> Void
+    let showHiddenTab: (TelegramRootTab) -> Void
     let restoreDefaults: () -> Void
 
     init(
-        openVisibleTabOptions: @escaping (TelegramRootTab, [TelegramRootTab]) -> Void,
-        showHiddenTab: @escaping (TelegramRootTab, [TelegramRootTab]) -> Void,
+        hideVisibleTab: @escaping (TelegramRootTab) -> Void,
+        showHiddenTab: @escaping (TelegramRootTab) -> Void,
         restoreDefaults: @escaping () -> Void
     ) {
-        self.openVisibleTabOptions = openVisibleTabOptions
+        self.hideVisibleTab = hideVisibleTab
         self.showHiddenTab = showHiddenTab
         self.restoreDefaults = restoreDefaults
     }
@@ -32,10 +31,10 @@ private enum RootTabSettingsSection: Int32 {
 
 private enum RootTabSettingsEntry: ItemListNodeEntry {
     case visibleHeader(PresentationTheme, String)
-    case visibleTab(PresentationTheme, TelegramRootTab, String, String, [TelegramRootTab])
+    case visibleTab(Int, PresentationTheme, TelegramRootTab, String, String, RootTabSettingsListItemActionStyle, Bool)
     case visibleInfo(PresentationTheme, String)
     case hiddenHeader(PresentationTheme, String)
-    case hiddenTab(PresentationTheme, TelegramRootTab, String, [TelegramRootTab])
+    case hiddenTab(Int, PresentationTheme, TelegramRootTab, String, String)
     case hiddenInfo(PresentationTheme, String)
     case reset(PresentationTheme, String)
 
@@ -54,7 +53,7 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
         switch self {
         case .visibleHeader:
             return 0
-        case let .visibleTab(_, tab, _, _, _):
+        case let .visibleTab(_, _, tab, _, _, _, _):
             switch tab {
             case .contacts:
                 return 1
@@ -69,7 +68,7 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
             return 5
         case .hiddenHeader:
             return 6
-        case let .hiddenTab(_, tab, _, _):
+        case let .hiddenTab(_, _, tab, _, _):
             switch tab {
             case .contacts:
                 return 7
@@ -87,6 +86,25 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
         }
     }
 
+    private var sortIndex: Int32 {
+        switch self {
+        case .visibleHeader:
+            return 0
+        case let .visibleTab(index, _, _, _, _, _, _):
+            return 1 + Int32(index)
+        case .visibleInfo:
+            return 10
+        case .hiddenHeader:
+            return 20
+        case let .hiddenTab(index, _, _, _, _):
+            return 21 + Int32(index)
+        case .hiddenInfo:
+            return 30
+        case .reset:
+            return 40
+        }
+    }
+
     static func ==(lhs: RootTabSettingsEntry, rhs: RootTabSettingsEntry) -> Bool {
         switch lhs {
         case let .visibleHeader(lhsTheme, lhsText):
@@ -95,8 +113,8 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
             } else {
                 return false
             }
-        case let .visibleTab(lhsTheme, lhsTab, lhsTitle, lhsLabel, lhsVisibleTabs):
-            if case let .visibleTab(rhsTheme, rhsTab, rhsTitle, rhsLabel, rhsVisibleTabs) = rhs, lhsTheme === rhsTheme, lhsTab == rhsTab, lhsTitle == rhsTitle, lhsLabel == rhsLabel, lhsVisibleTabs == rhsVisibleTabs {
+        case let .visibleTab(lhsIndex, lhsTheme, lhsTab, lhsTitle, lhsActionTitle, lhsActionStyle, lhsActionEnabled):
+            if case let .visibleTab(rhsIndex, rhsTheme, rhsTab, rhsTitle, rhsActionTitle, rhsActionStyle, rhsActionEnabled) = rhs, lhsIndex == rhsIndex, lhsTheme === rhsTheme, lhsTab == rhsTab, lhsTitle == rhsTitle, lhsActionTitle == rhsActionTitle, lhsActionStyle == rhsActionStyle, lhsActionEnabled == rhsActionEnabled {
                 return true
             } else {
                 return false
@@ -113,8 +131,8 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
             } else {
                 return false
             }
-        case let .hiddenTab(lhsTheme, lhsTab, lhsTitle, lhsVisibleTabs):
-            if case let .hiddenTab(rhsTheme, rhsTab, rhsTitle, rhsVisibleTabs) = rhs, lhsTheme === rhsTheme, lhsTab == rhsTab, lhsTitle == rhsTitle, lhsVisibleTabs == rhsVisibleTabs {
+        case let .hiddenTab(lhsIndex, lhsTheme, lhsTab, lhsTitle, lhsActionTitle):
+            if case let .hiddenTab(rhsIndex, rhsTheme, rhsTab, rhsTitle, rhsActionTitle) = rhs, lhsIndex == rhsIndex, lhsTheme === rhsTheme, lhsTab == rhsTab, lhsTitle == rhsTitle, lhsActionTitle == rhsActionTitle {
                 return true
             } else {
                 return false
@@ -135,7 +153,7 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
     }
 
     static func <(lhs: RootTabSettingsEntry, rhs: RootTabSettingsEntry) -> Bool {
-        return lhs.stableId < rhs.stableId
+        return lhs.sortIndex < rhs.sortIndex
     }
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
@@ -144,35 +162,31 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
         switch self {
         case let .visibleHeader(_, text), let .hiddenHeader(_, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
-        case let .visibleTab(_, tab, title, label, visibleTabs):
-            return ItemListDisclosureItem(
+        case let .visibleTab(_, _, tab, title, actionTitle, actionStyle, actionEnabled):
+            return RootTabSettingsListItem(
                 presentationData: presentationData,
-                systemStyle: .glass,
                 title: title,
-                label: label,
-                labelStyle: .text,
+                actionTitle: actionTitle,
+                actionStyle: actionStyle,
+                action: actionEnabled ? {
+                    arguments.hideVisibleTab(tab)
+                } : nil,
+                reorderable: true,
                 sectionId: self.section,
-                style: .blocks,
-                disclosureStyle: .arrow,
-                action: {
-                    arguments.openVisibleTabOptions(tab, visibleTabs)
-                }
             )
         case let .visibleInfo(_, text), let .hiddenInfo(_, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case let .hiddenTab(_, tab, title, visibleTabs):
-            return ItemListDisclosureItem(
+        case let .hiddenTab(_, _, tab, title, actionTitle):
+            return RootTabSettingsListItem(
                 presentationData: presentationData,
-                systemStyle: .glass,
                 title: title,
-                label: "Show",
-                labelStyle: .text,
-                sectionId: self.section,
-                style: .blocks,
-                disclosureStyle: .arrow,
+                actionTitle: actionTitle,
+                actionStyle: .accent,
                 action: {
-                    arguments.showHiddenTab(tab, visibleTabs)
-                }
+                    arguments.showHiddenTab(tab)
+                },
+                reorderable: false,
+                sectionId: self.section,
             )
         case let .reset(_, title):
             return ItemListPeerActionItem(
@@ -191,118 +205,72 @@ private enum RootTabSettingsEntry: ItemListNodeEntry {
     }
 }
 
-private func rootTabTitle(_ tab: TelegramRootTab) -> String {
-    switch tab {
-    case .contacts:
-        return "Contacts"
-    case .calls:
-        return "Calls"
-    case .chats:
-        return "Chats"
-    case .settings:
-        return "Settings"
-    }
-}
-
-private func rootTabSettingsControllerEntries(presentationData: PresentationData, settings: TelegramRootTabSettings) -> [RootTabSettingsEntry] {
-    let visibleTabs = TelegramRootTab.sanitizedVisibleTabs(settings.visibleTabs)
+private func rootTabSettingsControllerEntries(presentationData: PresentationData, visibleTabs: [TelegramRootTab]) -> [RootTabSettingsEntry] {
     let hiddenTabs = TelegramRootTab.allCases.filter { !visibleTabs.contains($0) }
 
     var entries: [RootTabSettingsEntry] = []
 
-    entries.append(.visibleHeader(presentationData.theme, "VISIBLE TABS"))
+    entries.append(.visibleHeader(presentationData.theme, localizedRootTabsVisibleHeader(strings: presentationData.strings)))
     for (index, tab) in visibleTabs.enumerated() {
-        let label: String
+        let actionTitle: String
+        let actionStyle: RootTabSettingsListItemActionStyle
+        let actionEnabled: Bool
         if tab.isRequired {
-            label = "\(index + 1) - Required"
+            actionTitle = localizedRootTabsPinnedAction(strings: presentationData.strings)
+            actionStyle = .subdued
+            actionEnabled = false
         } else {
-            label = "\(index + 1)"
+            actionTitle = localizedRootTabsHideAction(strings: presentationData.strings)
+            actionStyle = .tinted
+            actionEnabled = true
         }
-        entries.append(.visibleTab(presentationData.theme, tab, rootTabTitle(tab), label, visibleTabs))
+        entries.append(.visibleTab(index, presentationData.theme, tab, localizedRootTabTitle(tab, strings: presentationData.strings), actionTitle, actionStyle, actionEnabled))
     }
-    entries.append(.visibleInfo(presentationData.theme, "Tap a visible tab to hide it or move it up and down. Settings always stays visible so you can get back here."))
+    entries.append(.visibleInfo(presentationData.theme, localizedRootTabsVisibleInfo(strings: presentationData.strings)))
 
-    entries.append(.hiddenHeader(presentationData.theme, "HIDDEN TABS"))
+    entries.append(.hiddenHeader(presentationData.theme, localizedRootTabsHiddenHeader(strings: presentationData.strings)))
     if hiddenTabs.isEmpty {
-        entries.append(.hiddenInfo(presentationData.theme, "All available tabs are currently visible."))
+        entries.append(.hiddenInfo(presentationData.theme, localizedRootTabsHiddenEmptyInfo(strings: presentationData.strings)))
     } else {
-        for tab in hiddenTabs {
-            entries.append(.hiddenTab(presentationData.theme, tab, rootTabTitle(tab), visibleTabs))
+        for (index, tab) in hiddenTabs.enumerated() {
+            entries.append(.hiddenTab(index, presentationData.theme, tab, localizedRootTabTitle(tab, strings: presentationData.strings), localizedRootTabsShowAction(strings: presentationData.strings)))
         }
-        entries.append(.hiddenInfo(presentationData.theme, "Tap a hidden tab to show it again at the end of the tab bar."))
+        entries.append(.hiddenInfo(presentationData.theme, localizedRootTabsHiddenInfo(strings: presentationData.strings)))
     }
 
-    entries.append(.reset(presentationData.theme, "Restore Default Tabs"))
+    entries.append(.reset(presentationData.theme, localizedRootTabsRestoreDefaultTitle(strings: presentationData.strings)))
 
     return entries
 }
 
 public func rootTabSettingsController(context: AccountContext) -> ViewController {
-    var presentControllerImpl: ((ViewController, Any?) -> Void)?
+    let temporaryVisibleTabs = Promise<[TelegramRootTab]?>(nil)
 
     let arguments = RootTabSettingsControllerArguments(
-        openVisibleTabOptions: { tab, visibleTabs in
-            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-            let actionSheet = ActionSheetController(presentationData: presentationData)
-
-            var items: [ActionSheetItem] = []
-            if !tab.isRequired {
-                items.append(ActionSheetButtonItem(title: "Hide", color: .accent, action: { [weak actionSheet] in
-                    actionSheet?.dismissAnimated()
-                    let _ = updateTelegramRootTabSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
-                        return current.withUpdatedVisibleTabs(current.visibleTabs.filter { $0 != tab })
-                    }).start()
-                }))
+        hideVisibleTab: { tab in
+            guard !tab.isRequired else {
+                return
             }
-
-            if let index = visibleTabs.firstIndex(of: tab), index > 0 {
-                items.append(ActionSheetButtonItem(title: "Move Up", color: .accent, action: { [weak actionSheet] in
-                    actionSheet?.dismissAnimated()
-                    let _ = updateTelegramRootTabSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
-                        var updatedTabs = TelegramRootTab.sanitizedVisibleTabs(current.visibleTabs)
-                        guard let currentIndex = updatedTabs.firstIndex(of: tab), currentIndex > 0 else {
-                            return current
-                        }
-                        updatedTabs.swapAt(currentIndex, currentIndex - 1)
-                        return current.withUpdatedVisibleTabs(updatedTabs)
-                    }).start()
-                }))
-            }
-
-            if let index = visibleTabs.firstIndex(of: tab), index < visibleTabs.count - 1 {
-                items.append(ActionSheetButtonItem(title: "Move Down", color: .accent, action: { [weak actionSheet] in
-                    actionSheet?.dismissAnimated()
-                    let _ = updateTelegramRootTabSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
-                        var updatedTabs = TelegramRootTab.sanitizedVisibleTabs(current.visibleTabs)
-                        guard let currentIndex = updatedTabs.firstIndex(of: tab), currentIndex < updatedTabs.count - 1 else {
-                            return current
-                        }
-                        updatedTabs.swapAt(currentIndex, currentIndex + 1)
-                        return current.withUpdatedVisibleTabs(updatedTabs)
-                    }).start()
-                }))
-            }
-
-            actionSheet.setItemGroups([
-                ActionSheetItemGroup(items: items),
-                ActionSheetItemGroup(items: [
-                    ActionSheetButtonItem(title: presentationData.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak actionSheet] in
-                        actionSheet?.dismissAnimated()
-                    })
-                ])
-            ])
-            presentControllerImpl?(actionSheet, nil)
+            let _ = updateTelegramRootTabSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+                let updatedVisibleTabs = TelegramRootTab.sanitizedVisibleTabs(current.visibleTabs).filter { $0 != tab }
+                return current.withUpdatedVisibleTabs(updatedVisibleTabs)
+            }).start(completed: {
+                temporaryVisibleTabs.set(.single(nil))
+            })
         },
-        showHiddenTab: { tab, _ in
+        showHiddenTab: { tab in
             let _ = updateTelegramRootTabSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
                 let currentVisibleTabs = TelegramRootTab.sanitizedVisibleTabs(current.visibleTabs)
                 if currentVisibleTabs.contains(tab) {
                     return current
                 }
                 return current.withUpdatedVisibleTabs(currentVisibleTabs + [tab])
-            }).start()
+            }).start(completed: {
+                temporaryVisibleTabs.set(.single(nil))
+            })
         },
         restoreDefaults: {
+            temporaryVisibleTabs.set(.single(nil))
             let _ = updateTelegramRootTabSettingsInteractively(accountManager: context.sharedContext.accountManager, { _ in
                 return TelegramRootTabSettings.defaultSettings
             }).start()
@@ -314,21 +282,23 @@ public func rootTabSettingsController(context: AccountContext) -> ViewController
         context.sharedContext.presentationData,
         context.sharedContext.accountManager.sharedData(keys: [
             ApplicationSpecificSharedDataKeys.rootTabSettings
-        ])
+        ]),
+        temporaryVisibleTabs.get()
     )
-    |> map { presentationData, sharedData -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, sharedData, temporaryVisibleTabs -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.rootTabSettings]?.get(TelegramRootTabSettings.self) ?? TelegramRootTabSettings.defaultSettings
+        let visibleTabs = temporaryVisibleTabs ?? TelegramRootTab.sanitizedVisibleTabs(settings.visibleTabs)
 
         let controllerState = ItemListControllerState(
             presentationData: ItemListPresentationData(presentationData),
-            title: .text("Tabs"),
+            title: .text(presentationData.strings.PeerInfo_Topics_Tabs),
             leftNavigationButton: nil,
             rightNavigationButton: nil,
             backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back)
         )
         let listState = ItemListNodeState(
             presentationData: ItemListPresentationData(presentationData),
-            entries: rootTabSettingsControllerEntries(presentationData: presentationData, settings: settings),
+            entries: rootTabSettingsControllerEntries(presentationData: presentationData, visibleTabs: visibleTabs),
             style: .blocks
         )
 
@@ -336,9 +306,71 @@ public func rootTabSettingsController(context: AccountContext) -> ViewController
     }
 
     let controller = ItemListController(context: context, state: signal)
-    presentControllerImpl = { [weak controller] c, a in
-        controller?.present(c, in: .window(.root), with: a, blockInteraction: true)
-    }
+    controller.setReorderEntry({ (fromIndex: Int, toIndex: Int, entries: [RootTabSettingsEntry]) -> Signal<Bool, NoError> in
+        let fromEntry = entries[fromIndex]
+        guard case let .visibleTab(_, _, fromTab, _, _, _, _) = fromEntry else {
+            return .single(false)
+        }
+
+        var currentVisibleTabs: [TelegramRootTab] = []
+        for entry in entries {
+            if case let .visibleTab(_, _, tab, _, _, _, _) = entry {
+                currentVisibleTabs.append(tab)
+            }
+        }
+
+        guard let previousIndex = currentVisibleTabs.firstIndex(of: fromTab) else {
+            return .single(false)
+        }
+        currentVisibleTabs.remove(at: previousIndex)
+
+        var didReorder = false
+
+        if toIndex < entries.count {
+            switch entries[toIndex] {
+            case let .visibleTab(_, _, toTab, _, _, _, _):
+                if let targetIndex = currentVisibleTabs.firstIndex(of: toTab) {
+                    let insertionIndex: Int
+                    if fromIndex < toIndex {
+                        insertionIndex = min(currentVisibleTabs.count, targetIndex + 1)
+                    } else {
+                        insertionIndex = targetIndex
+                    }
+                    didReorder = previousIndex != insertionIndex
+                    currentVisibleTabs.insert(fromTab, at: insertionIndex)
+                } else {
+                    currentVisibleTabs.append(fromTab)
+                    didReorder = previousIndex != currentVisibleTabs.count - 1
+                }
+            case .visibleHeader:
+                currentVisibleTabs.insert(fromTab, at: 0)
+                didReorder = previousIndex != 0
+            default:
+                currentVisibleTabs.append(fromTab)
+                didReorder = previousIndex != currentVisibleTabs.count - 1
+            }
+        } else {
+            currentVisibleTabs.append(fromTab)
+            didReorder = previousIndex != currentVisibleTabs.count - 1
+        }
+
+        temporaryVisibleTabs.set(.single(currentVisibleTabs))
+        return .single(didReorder)
+    })
+    controller.setReorderCompleted({ (entries: [RootTabSettingsEntry]) -> Void in
+        var currentVisibleTabs: [TelegramRootTab] = []
+        for entry in entries {
+            if case let .visibleTab(_, _, tab, _, _, _, _) = entry {
+                currentVisibleTabs.append(tab)
+            }
+        }
+
+        let _ = updateTelegramRootTabSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+            return current.withUpdatedVisibleTabs(currentVisibleTabs)
+        }).start(completed: {
+            temporaryVisibleTabs.set(.single(nil))
+        })
+    })
 
     return controller
 }

@@ -8,6 +8,21 @@ public enum TelegramRootTab: String, Codable, CaseIterable {
     case chats
     case settings
 
+    private enum CodingKeys: String, CodingKey {
+        case value
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawValue = try container.decode(String.self, forKey: .value)
+        self = TelegramRootTab(rawValue: rawValue) ?? .settings
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.rawValue, forKey: .value)
+    }
+
     public var isRequired: Bool {
         return self == .settings
     }

@@ -48,6 +48,7 @@ genrule(
         PLATFORM_HEADER_DIR="arm64-darwin-gcc"
     elif [ "$(TARGET_CPU)" == "ios_sim_arm64" ]; then
         BUILD_ARCH="sim_arm64"
+        PLATFORM_HEADER_DIR="arm64-iphonesimulator-gcc"
     elif [ "$(TARGET_CPU)" == "aarch64" ]; then
         BUILD_ARCH="sim_arm64"
         PLATFORM_HEADER_DIR="arm64-iphonesimulator-gcc"

@@ -110,6 +110,8 @@ public enum ThemeSettingsEntryTag: ItemListItemTag {
     case tint
     case accentColor
     case icon
+    case stylePreset
+    case tabs
     case powerSaving
     case stickersAndEmoji
     case animations
@@ -412,11 +414,11 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
             case let .stylePreset(_, title, value):
                 return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: nil, title: title, label: value, labelStyle: .text, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.openStylePresetOptions()
-                })
+                }, tag: ThemeSettingsEntryTag.stylePreset)
             case let .tabs(_, title, value):
                 return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: nil, title: title, label: value, labelStyle: .text, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.openTabsSettings()
-                })
+                }, tag: ThemeSettingsEntryTag.tabs)
             case let .sendWithCmdEnter(_, title, value):
                 return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                     arguments.toggleSendWithCmdEnter(value)
@@ -523,8 +525,8 @@ private func themeSettingsControllerEntries(
     }
     
     entries.append(.otherHeader(presentationData.theme, strings.Appearance_Other.uppercased()))
-    entries.append(.stylePreset(presentationData.theme, "Style Preset", appearancePreset.title))
-    entries.append(.tabs(presentationData.theme, "Tabs", "\(TelegramRootTab.sanitizedVisibleTabs(rootTabSettings.visibleTabs).count) visible"))
+    entries.append(.stylePreset(presentationData.theme, localizedAppearanceStylePresetTitle(strings: strings), localizedAppearancePresetTitle(appearancePreset, strings: strings)))
+    entries.append(.tabs(presentationData.theme, strings.PeerInfo_Topics_Tabs, localizedRootTabsSummary(visibleCount: TelegramRootTab.sanitizedVisibleTabs(rootTabSettings.visibleTabs).count, strings: strings)))
     if DeviceModel.current.isIpad {
         entries.append(.sendWithCmdEnter(presentationData.theme, strings.Appearance_SendWithCmdEnter, chatSettings.sendWithCmdEnter))
     }
@@ -541,6 +543,469 @@ public protocol ThemeSettingsController {
 private final class ThemeSettingsControllerImpl: ItemListController, ThemeSettingsController {
 }
 
+private enum AppearancePresetThemeVariant {
+    case light
+    case dark
+}
+
+private struct AppearancePresetPalette {
+    let title: String
+    let referenceTheme: PresentationBuiltinThemeReference
+    let accent: UIColor
+    let accentSoft: UIColor
+    let canvasTop: UIColor
+    let canvasMid: UIColor
+    let canvasBottom: UIColor
+    let primaryText: UIColor
+    let secondaryText: UIColor
+    let separator: UIColor
+    let plainBackground: UIColor
+    let blocksBackground: UIColor
+    let itemBackground: UIColor
+    let surfaceSecondary: UIColor
+    let highlightedBackground: UIColor
+    let inputBackground: UIColor
+    let outgoingBubbleColors: [UInt32]
+}
+
+private extension UIColor {
+    convenience init(themeRgb: UInt32, alpha: CGFloat = 1.0) {
+        self.init(
+            red: CGFloat((themeRgb >> 16) & 0xff) / 255.0,
+            green: CGFloat((themeRgb >> 8) & 0xff) / 255.0,
+            blue: CGFloat(themeRgb & 0xff) / 255.0,
+            alpha: alpha
+        )
+    }
+}
+
+private func paperAppearancePalette(strings: PresentationStrings, variant: AppearancePresetThemeVariant) -> AppearancePresetPalette {
+    switch variant {
+    case .light:
+        return AppearancePresetPalette(
+            title: localizedAppearancePresetTitle(.paper, strings: strings),
+            referenceTheme: .dayClassic,
+            accent: UIColor(themeRgb: 0x63788f),
+            accentSoft: UIColor(themeRgb: 0xa2afb8),
+            canvasTop: UIColor(themeRgb: 0xf7f2e8),
+            canvasMid: UIColor(themeRgb: 0xf2ede3),
+            canvasBottom: UIColor(themeRgb: 0xebe3d6),
+            primaryText: UIColor(themeRgb: 0x302b26),
+            secondaryText: UIColor(themeRgb: 0x6d6659),
+            separator: UIColor(themeRgb: 0xc7bcad),
+            plainBackground: UIColor(themeRgb: 0xf7f2e8),
+            blocksBackground: UIColor(themeRgb: 0xf2ede3),
+            itemBackground: UIColor(themeRgb: 0xfaf7f0),
+            surfaceSecondary: UIColor(themeRgb: 0xf5efe6),
+            highlightedBackground: UIColor(themeRgb: 0xefe7db),
+            inputBackground: UIColor(themeRgb: 0xf2ede3),
+            outgoingBubbleColors: [0xdbe4eb, 0xcdd9e0]
+        )
+    case .dark:
+        return AppearancePresetPalette(
+            title: "\(localizedAppearancePresetTitle(.paper, strings: strings)) (Dark)",
+            referenceTheme: .night,
+            accent: UIColor(themeRgb: 0x9ca9b6),
+            accentSoft: UIColor(themeRgb: 0x697785),
+            canvasTop: UIColor(themeRgb: 0x26231f),
+            canvasMid: UIColor(themeRgb: 0x1f1c19),
+            canvasBottom: UIColor(themeRgb: 0x1a1714),
+            primaryText: UIColor(themeRgb: 0xe8e0d1),
+            secondaryText: UIColor(themeRgb: 0xb8ad9c),
+            separator: UIColor(themeRgb: 0x5c544a),
+            plainBackground: UIColor(themeRgb: 0x1f1c19),
+            blocksBackground: UIColor(themeRgb: 0x1c1916),
+            itemBackground: UIColor(themeRgb: 0x2e2924),
+            surfaceSecondary: UIColor(themeRgb: 0x36302b),
+            highlightedBackground: UIColor(themeRgb: 0x433b33),
+            inputBackground: UIColor(themeRgb: 0x2b2621),
+            outgoingBubbleColors: [0x5d6a78, 0x4d5a67]
+        )
+    }
+}
+
+private func appearancePresetLocalThemeFileId(preset: TelegramAppearancePreset, variant: AppearancePresetThemeVariant) -> Int64 {
+    switch (preset, variant) {
+    case (.paper, .light):
+        return 9_000_501
+    case (.paper, .dark):
+        return 9_000_502
+    case (.blackGold, .light):
+        return 9_000_503
+    case (.blackGold, .dark):
+        return 9_000_504
+    case (.default, .light):
+        return 9_000_505
+    case (.default, .dark):
+        return 9_000_506
+    }
+}
+
+private func makePaperPresentationTheme(context: AccountContext, variant: AppearancePresetThemeVariant) -> PresentationTheme? {
+    let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+    let palette = paperAppearancePalette(strings: strings, variant: variant)
+    let baseReference: PresentationThemeReference = .builtin(palette.referenceTheme)
+
+    guard let baseTheme = makePresentationTheme(
+        mediaBox: context.sharedContext.accountManager.mediaBox,
+        themeReference: baseReference,
+        preview: false
+    ) else {
+        return nil
+    }
+
+    let wallpaper = TelegramWallpaper.gradient(
+        TelegramWallpaper.Gradient(
+            id: nil,
+            colors: [palette.canvasTop.rgb, palette.canvasBottom.rgb],
+            settings: WallpaperSettings()
+        )
+    )
+
+    let theme: PresentationTheme
+    switch variant {
+    case .light:
+        theme = customizeDefaultDayTheme(
+            theme: baseTheme,
+            editing: true,
+            title: palette.title,
+            accentColor: palette.accent,
+            outgoingAccentColor: nil,
+            backgroundColors: [palette.canvasTop.rgb, palette.canvasBottom.rgb],
+            bubbleColors: palette.outgoingBubbleColors,
+            animateBubbleColors: false,
+            wallpaper: wallpaper,
+            serviceBackgroundColor: palette.canvasMid.withAlphaComponent(0.84)
+        ).withUpdated(referenceTheme: palette.referenceTheme)
+    case .dark:
+        theme = customizeDefaultDarkPresentationTheme(
+            theme: baseTheme,
+            editing: true,
+            title: palette.title,
+            accentColor: palette.accent,
+            backgroundColors: [palette.canvasTop.rgb, palette.canvasBottom.rgb],
+            bubbleColors: palette.outgoingBubbleColors,
+            animateBubbleColors: false,
+            wallpaper: wallpaper,
+            baseColor: .gray
+        ).withUpdated(referenceTheme: palette.referenceTheme)
+    }
+
+    let tabBar = theme.rootController.tabBar.withUpdated(
+        backgroundColor: palette.itemBackground,
+        separatorColor: palette.separator.withAlphaComponent(0.9),
+        iconColor: palette.secondaryText,
+        selectedIconColor: palette.accent,
+        textColor: palette.secondaryText,
+        selectedTextColor: palette.accent,
+        badgeBackgroundColor: palette.accent,
+        badgeStrokeColor: palette.accent,
+        badgeTextColor: palette.itemBackground
+    )
+    let navigationBar = theme.rootController.navigationBar.withUpdated(
+        buttonColor: palette.accent,
+        disabledButtonColor: palette.secondaryText.withAlphaComponent(0.65),
+        primaryTextColor: palette.primaryText,
+        secondaryTextColor: palette.secondaryText,
+        controlColor: palette.secondaryText,
+        accentTextColor: palette.accent,
+        blurredBackgroundColor: palette.itemBackground.withAlphaComponent(0.92),
+        opaqueBackgroundColor: palette.itemBackground,
+        separatorColor: palette.separator.withAlphaComponent(0.85),
+        badgeBackgroundColor: palette.accent,
+        badgeStrokeColor: palette.accent,
+        badgeTextColor: palette.itemBackground,
+        segmentedBackgroundColor: palette.surfaceSecondary,
+        segmentedForegroundColor: palette.itemBackground,
+        segmentedTextColor: palette.primaryText,
+        segmentedDividerColor: palette.separator.withAlphaComponent(0.8),
+        clearButtonBackgroundColor: palette.surfaceSecondary,
+        clearButtonForegroundColor: palette.primaryText
+    )
+    let navigationSearchBar = theme.rootController.navigationSearchBar.withUpdated(
+        backgroundColor: palette.blocksBackground,
+        accentColor: palette.accent,
+        inputFillColor: palette.inputBackground,
+        inputTextColor: palette.primaryText,
+        inputPlaceholderTextColor: palette.secondaryText,
+        inputIconColor: palette.secondaryText,
+        inputClearButtonColor: palette.secondaryText,
+        separatorColor: palette.separator.withAlphaComponent(0.75)
+    )
+    let rootController = theme.rootController.withUpdated(
+        statusBarStyle: variant == .light ? .black : .white,
+        tabBar: tabBar,
+        navigationBar: navigationBar,
+        navigationSearchBar: navigationSearchBar
+    )
+
+    let listSwitchColors = theme.list.itemSwitchColors.withUpdated(
+        frameColor: palette.separator.withAlphaComponent(0.95),
+        handleColor: palette.itemBackground,
+        contentColor: palette.itemBackground,
+        positiveColor: palette.accent,
+        negativeColor: palette.separator.withAlphaComponent(0.7)
+    )
+    let listCheckColors = theme.list.itemCheckColors.withUpdated(
+        fillColor: palette.accent,
+        strokeColor: palette.accent,
+        foregroundColor: palette.itemBackground
+    )
+    let listDisclosureActions = theme.list.itemDisclosureActions.withUpdated(
+        accent: theme.list.itemDisclosureActions.accent.withUpdated(
+            fillColor: palette.accent,
+            foregroundColor: palette.itemBackground
+        )
+    )
+    let freeInputField = theme.list.freeInputField.withUpdated(
+        backgroundColor: palette.inputBackground,
+        strokeColor: palette.separator.withAlphaComponent(0.82),
+        placeholderColor: palette.secondaryText,
+        primaryColor: palette.primaryText,
+        controlColor: palette.secondaryText
+    )
+    let itemInputField = theme.list.itemInputField.withUpdated(
+        backgroundColor: palette.inputBackground,
+        strokeColor: palette.separator.withAlphaComponent(0.82),
+        placeholderColor: palette.secondaryText,
+        primaryColor: palette.primaryText,
+        controlColor: palette.secondaryText
+    )
+    let list = theme.list.withUpdated(
+        blocksBackgroundColor: palette.blocksBackground,
+        modalBlocksBackgroundColor: palette.blocksBackground,
+        plainBackgroundColor: palette.plainBackground,
+        modalPlainBackgroundColor: palette.plainBackground,
+        itemPrimaryTextColor: palette.primaryText,
+        itemSecondaryTextColor: palette.secondaryText,
+        itemDisabledTextColor: palette.secondaryText.withAlphaComponent(0.6),
+        itemAccentColor: palette.accent,
+        itemHighlightedColor: palette.accent,
+        itemPlaceholderTextColor: palette.secondaryText.withAlphaComponent(0.85),
+        itemBlocksBackgroundColor: palette.itemBackground,
+        itemModalBlocksBackgroundColor: palette.itemBackground,
+        itemHighlightedBackgroundColor: palette.highlightedBackground,
+        itemBlocksSeparatorColor: palette.separator.withAlphaComponent(0.8),
+        itemPlainSeparatorColor: palette.separator.withAlphaComponent(0.75),
+        disclosureArrowColor: palette.secondaryText,
+        sectionHeaderTextColor: palette.secondaryText,
+        freeTextColor: palette.secondaryText,
+        freeMonoIconColor: palette.secondaryText,
+        itemSwitchColors: listSwitchColors,
+        itemDisclosureActions: listDisclosureActions,
+        itemCheckColors: listCheckColors,
+        controlSecondaryColor: palette.secondaryText,
+        freeInputField: freeInputField,
+        freePlainInputField: freeInputField,
+        mediaPlaceholderColor: palette.surfaceSecondary,
+        scrollIndicatorColor: palette.secondaryText.withAlphaComponent(0.3),
+        pageIndicatorInactiveColor: palette.separator.withAlphaComponent(0.5),
+        inputClearButtonColor: palette.secondaryText,
+        itemBarChart: theme.list.itemBarChart.withUpdated(
+            color1: palette.accent,
+            color2: palette.accentSoft,
+            color3: palette.secondaryText
+        ),
+        itemInputField: itemInputField
+    )
+
+    let storyGradient = PresentationThemeGradientColors(topColor: palette.accent, bottomColor: palette.accentSoft)
+    let chatList = theme.chatList.withUpdated(
+        backgroundColor: palette.plainBackground,
+        itemSeparatorColor: palette.separator.withAlphaComponent(0.72),
+        itemBackgroundColor: palette.itemBackground,
+        pinnedItemBackgroundColor: palette.itemBackground,
+        itemHighlightedBackgroundColor: palette.highlightedBackground,
+        pinnedItemHighlightedBackgroundColor: palette.highlightedBackground,
+        itemSelectedBackgroundColor: palette.highlightedBackground,
+        titleColor: palette.primaryText,
+        dateTextColor: palette.secondaryText,
+        authorNameColor: palette.accent,
+        messageTextColor: palette.secondaryText,
+        messageHighlightedTextColor: palette.primaryText,
+        messageDraftTextColor: palette.accent,
+        checkmarkColor: palette.accent,
+        pendingIndicatorColor: palette.secondaryText,
+        muteIconColor: palette.secondaryText,
+        unreadBadgeActiveBackgroundColor: palette.accent,
+        unreadBadgeActiveTextColor: palette.itemBackground,
+        reactionBadgeActiveBackgroundColor: palette.accent,
+        pinnedBadgeColor: palette.secondaryText,
+        pinnedSearchBarColor: palette.inputBackground,
+        regularSearchBarColor: palette.inputBackground,
+        sectionHeaderFillColor: palette.surfaceSecondary,
+        sectionHeaderTextColor: palette.secondaryText,
+        verifiedIconFillColor: palette.accent,
+        verifiedIconForegroundColor: palette.itemBackground,
+        secretIconColor: palette.accent,
+        onlineDotColor: palette.accent,
+        storyUnseenColors: storyGradient,
+        storyUnseenPrivateColors: storyGradient,
+        storySeenColors: PresentationThemeGradientColors(
+            topColor: palette.separator.withAlphaComponent(0.95),
+            bottomColor: palette.separator.withAlphaComponent(0.75)
+        )
+    )
+
+    let chatInputPanel = theme.chat.inputPanel.withUpdated(
+        panelBackgroundColor: palette.itemBackground,
+        panelBackgroundColorNoWallpaper: palette.itemBackground,
+        panelSeparatorColor: palette.separator.withAlphaComponent(0.85),
+        panelControlAccentColor: palette.accent,
+        panelControlColor: palette.secondaryText,
+        panelControlDisabledColor: palette.secondaryText.withAlphaComponent(0.6),
+        inputBackgroundColor: palette.inputBackground,
+        inputStrokeColor: palette.separator.withAlphaComponent(0.82),
+        inputPlaceholderColor: palette.secondaryText,
+        inputTextColor: palette.primaryText,
+        inputControlColor: palette.secondaryText,
+        actionControlFillColor: palette.accent,
+        actionControlForegroundColor: palette.itemBackground,
+        primaryTextColor: palette.primaryText,
+        secondaryTextColor: palette.secondaryText,
+        mediaRecordingDotColor: palette.accent,
+        mediaRecordingControl: theme.chat.inputPanel.mediaRecordingControl.withUpdated(
+            buttonColor: palette.accent,
+            micLevelColor: palette.accent.withAlphaComponent(0.2),
+            activeIconColor: palette.itemBackground
+        )
+    )
+    let chatHistoryNavigation = theme.chat.historyNavigation.withUpdated(
+        fillColor: palette.itemBackground,
+        strokeColor: palette.separator.withAlphaComponent(0.82),
+        foregroundColor: palette.primaryText,
+        badgeBackgroundColor: palette.accent,
+        badgeStrokeColor: palette.accent,
+        badgeTextColor: palette.itemBackground
+    )
+    let chat = theme.chat.withUpdated(
+        defaultWallpaper: wallpaper,
+        inputPanel: chatInputPanel,
+        historyNavigation: chatHistoryNavigation
+    )
+
+    let actionSheet = theme.actionSheet.withUpdated(
+        opaqueItemBackgroundColor: palette.itemBackground,
+        itemBackgroundColor: palette.itemBackground.withAlphaComponent(0.94),
+        opaqueItemHighlightedBackgroundColor: palette.highlightedBackground,
+        itemHighlightedBackgroundColor: palette.highlightedBackground.withAlphaComponent(0.9),
+        opaqueItemSeparatorColor: palette.separator.withAlphaComponent(0.75),
+        standardActionTextColor: palette.accent,
+        primaryTextColor: palette.primaryText,
+        secondaryTextColor: palette.secondaryText,
+        controlAccentColor: palette.accent,
+        inputBackgroundColor: palette.inputBackground,
+        inputHollowBackgroundColor: palette.itemBackground,
+        inputBorderColor: palette.separator.withAlphaComponent(0.82),
+        inputPlaceholderColor: palette.secondaryText,
+        inputTextColor: palette.primaryText,
+        inputClearButtonColor: palette.secondaryText,
+        checkContentColor: palette.itemBackground
+    )
+    let contextMenu = theme.contextMenu.withUpdated(
+        backgroundColor: palette.itemBackground.withAlphaComponent(0.96),
+        itemSeparatorColor: palette.separator.withAlphaComponent(0.72),
+        sectionSeparatorColor: palette.separator.withAlphaComponent(0.82),
+        itemHighlightedBackgroundColor: palette.highlightedBackground.withAlphaComponent(0.88),
+        primaryColor: palette.primaryText,
+        secondaryColor: palette.secondaryText
+    )
+    let inAppNotification = theme.inAppNotification.withUpdated(
+        fillColor: palette.itemBackground,
+        primaryTextColor: palette.primaryText,
+        expandedNotification: theme.inAppNotification.expandedNotification.withUpdated(
+            navigationBar: theme.inAppNotification.expandedNotification.navigationBar.withUpdated(
+                backgroundColor: palette.itemBackground,
+                primaryTextColor: palette.primaryText,
+                controlColor: palette.secondaryText,
+                separatorColor: palette.separator.withAlphaComponent(0.78)
+            )
+        )
+    )
+    let chart = theme.chart.withUpdated(
+        labelsColor: palette.secondaryText.withAlphaComponent(0.72),
+        helperLinesColor: palette.separator.withAlphaComponent(0.45),
+        strongLinesColor: palette.separator.withAlphaComponent(0.55),
+        barStrongLinesColor: palette.separator.withAlphaComponent(0.38),
+        detailsTextColor: palette.primaryText,
+        detailsArrowColor: palette.secondaryText,
+        detailsViewColor: palette.itemBackground,
+        rangeViewFrameColor: palette.separator.withAlphaComponent(0.74),
+        rangeViewMarkerColor: palette.itemBackground
+    )
+    let intro = theme.intro.withUpdated(
+        primaryTextColor: palette.primaryText,
+        accentTextColor: palette.accent,
+        disabledTextColor: palette.secondaryText,
+        startButtonColor: palette.accent,
+        dotColor: palette.accentSoft
+    )
+    let passcode = theme.passcode.withUpdated(
+        backgroundColors: PresentationThemeGradientColors(topColor: palette.canvasTop, bottomColor: palette.canvasBottom),
+        buttonColor: palette.accent
+    )
+
+    return PresentationTheme(
+        name: .custom(palette.title),
+        index: theme.index,
+        referenceTheme: palette.referenceTheme,
+        overallDarkAppearance: theme.overallDarkAppearance,
+        intro: intro,
+        passcode: passcode,
+        rootController: rootController,
+        list: list,
+        chatList: chatList,
+        chat: chat,
+        actionSheet: actionSheet,
+        contextMenu: contextMenu,
+        inAppNotification: inAppNotification,
+        chart: chart,
+        preview: false
+    )
+}
+
+private func storeLocalThemeReference(
+    context: AccountContext,
+    theme: PresentationTheme,
+    title: String,
+    fileId: Int64
+) -> PresentationThemeReference? {
+    guard let themeString = encodePresentationTheme(theme), let data = themeString.data(using: .utf8) else {
+        return nil
+    }
+
+    let resource = LocalFileMediaResource(fileId: fileId)
+    context.account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
+    context.sharedContext.accountManager.mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
+
+    return .local(PresentationLocalTheme(title: title, resource: resource, resolvedWallpaper: nil))
+}
+
+private func paperThemeReferences(context: AccountContext) -> (light: PresentationThemeReference, dark: PresentationThemeReference)? {
+    let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+
+    guard
+        let lightTheme = makePaperPresentationTheme(context: context, variant: .light),
+        let darkTheme = makePaperPresentationTheme(context: context, variant: .dark),
+        let lightReference = storeLocalThemeReference(
+            context: context,
+            theme: lightTheme,
+            title: localizedAppearancePresetTitle(.paper, strings: strings),
+            fileId: appearancePresetLocalThemeFileId(preset: .paper, variant: .light)
+        ),
+        let darkReference = storeLocalThemeReference(
+            context: context,
+            theme: darkTheme,
+            title: "\(localizedAppearancePresetTitle(.paper, strings: strings)) (Dark)",
+            fileId: appearancePresetLocalThemeFileId(preset: .paper, variant: .dark)
+        )
+    else {
+        return nil
+    }
+
+    return (lightReference, darkReference)
+}
+
 private func themeAccentColorForAppearancePreset(_ preset: TelegramAppearancePreset) -> PresentationThemeAccentColor? {
     switch preset {
     case .default:
@@ -552,41 +1017,174 @@ private func themeAccentColorForAppearancePreset(_ preset: TelegramAppearancePre
     }
 }
 
-private func applyAppearancePreset(to settings: PresentationThemeSettings, preset: TelegramAppearancePreset, autoNightModeTriggered: Bool) -> PresentationThemeSettings {
+private func applyAppearancePreset(context: AccountContext, to settings: PresentationThemeSettings, preset: TelegramAppearancePreset) -> PresentationThemeSettings {
+    var updatedTheme = settings.theme
+    var updatedAutomaticThemeSwitchSetting = settings.automaticThemeSwitchSetting
+    var updatedThemePreferredBaseTheme = settings.themePreferredBaseTheme
+    var updatedThemeSpecificAccentColors = settings.themeSpecificAccentColors
+
     switch preset {
     case .default:
-        let currentTheme = autoNightModeTriggered ? settings.automaticThemeSwitchSetting.theme : settings.theme
-        let generalThemeReference = currentTheme.generalThemeReference
-        var themeSpecificAccentColors = settings.themeSpecificAccentColors
-        themeSpecificAccentColors[generalThemeReference.index] = nil
-        return settings.withUpdatedThemeSpecificAccentColors(themeSpecificAccentColors)
-    case .paper, .blackGold:
-        let targetTheme: PresentationThemeReference
-        switch preset {
-        case .paper:
-            targetTheme = .builtin(.dayClassic)
-        case .blackGold:
-            targetTheme = .builtin(.nightAccent)
-        case .default:
-            targetTheme = settings.theme
-        }
-
-        var updatedTheme = settings.theme
-        var updatedAutomaticThemeSwitchSetting = settings.automaticThemeSwitchSetting
-        if autoNightModeTriggered {
-            updatedAutomaticThemeSwitchSetting.theme = targetTheme
+        updatedTheme = PresentationThemeSettings.defaultSettings.theme
+        updatedAutomaticThemeSwitchSetting.theme = PresentationThemeSettings.defaultSettings.automaticThemeSwitchSetting.theme
+    case .paper:
+        if let references = paperThemeReferences(context: context) {
+            updatedTheme = references.light
+            updatedAutomaticThemeSwitchSetting.theme = references.dark
+            updatedThemePreferredBaseTheme[references.light.index] = .classic
+            updatedThemePreferredBaseTheme[references.dark.index] = .night
         } else {
-            updatedTheme = targetTheme
+            updatedTheme = .builtin(.dayClassic)
+            updatedAutomaticThemeSwitchSetting.theme = .builtin(.night)
         }
-
-        var themeSpecificAccentColors = settings.themeSpecificAccentColors
-        themeSpecificAccentColors[targetTheme.index] = themeAccentColorForAppearancePreset(preset)
-
-        return settings
-            .withUpdatedTheme(updatedTheme)
-            .withUpdatedAutomaticThemeSwitchSetting(updatedAutomaticThemeSwitchSetting)
-            .withUpdatedThemeSpecificAccentColors(themeSpecificAccentColors)
+    case .blackGold:
+        let targetTheme: PresentationThemeReference = .builtin(.nightAccent)
+        updatedTheme = targetTheme
+        updatedAutomaticThemeSwitchSetting.theme = targetTheme
+        updatedThemeSpecificAccentColors[targetTheme.index] = themeAccentColorForAppearancePreset(preset)
     }
+
+    return settings
+        .withUpdatedTheme(updatedTheme)
+        .withUpdatedThemePreferredBaseTheme(updatedThemePreferredBaseTheme)
+        .withUpdatedAutomaticThemeSwitchSetting(updatedAutomaticThemeSwitchSetting)
+        .withUpdatedThemeSpecificAccentColors(updatedThemeSpecificAccentColors)
+}
+
+private func updateAppearancePreset(context: AccountContext, preset: TelegramAppearancePreset, completion: (() -> Void)? = nil) {
+    let _ = updateAppearancePresetSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+        return current.withUpdatedPreset(preset)
+    }).start()
+
+    let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+        return applyAppearancePreset(context: context, to: current, preset: preset)
+    }).start(completed: {
+        Queue.mainQueue().async {
+            completion?()
+        }
+    })
+}
+
+private final class AppearancePresetSelectionControllerArguments {
+    let selectPreset: (TelegramAppearancePreset) -> Void
+
+    init(selectPreset: @escaping (TelegramAppearancePreset) -> Void) {
+        self.selectPreset = selectPreset
+    }
+}
+
+private enum AppearancePresetSelectionSection: Int32 {
+    case presets
+}
+
+private enum AppearancePresetSelectionEntry: ItemListNodeEntry {
+    case preset(Int, PresentationTheme, TelegramAppearancePreset, String, Bool)
+
+    var section: ItemListSectionId {
+        return AppearancePresetSelectionSection.presets.rawValue
+    }
+
+    var stableId: Int32 {
+        switch self {
+        case let .preset(_, _, preset, _, _):
+            switch preset {
+            case .default:
+                return 0
+            case .paper:
+                return 1
+            case .blackGold:
+                return 2
+            }
+        }
+    }
+
+    private var sortIndex: Int32 {
+        switch self {
+        case let .preset(index, _, _, _, _):
+            return Int32(index)
+        }
+    }
+
+    static func == (lhs: AppearancePresetSelectionEntry, rhs: AppearancePresetSelectionEntry) -> Bool {
+        switch lhs {
+        case let .preset(lhsIndex, lhsTheme, lhsPreset, lhsTitle, lhsSelected):
+            if case let .preset(rhsIndex, rhsTheme, rhsPreset, rhsTitle, rhsSelected) = rhs, lhsIndex == rhsIndex, lhsTheme === rhsTheme, lhsPreset == rhsPreset, lhsTitle == rhsTitle, lhsSelected == rhsSelected {
+                return true
+            } else {
+                return false
+            }
+        }
+    }
+
+    static func < (lhs: AppearancePresetSelectionEntry, rhs: AppearancePresetSelectionEntry) -> Bool {
+        return lhs.sortIndex < rhs.sortIndex
+    }
+
+    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        let arguments = arguments as! AppearancePresetSelectionControllerArguments
+
+        switch self {
+        case let .preset(_, _, preset, title, selected):
+            return ItemListCheckboxItem(
+                presentationData: presentationData,
+                systemStyle: .glass,
+                title: title,
+                style: .right,
+                checked: selected,
+                zeroSeparatorInsets: false,
+                sectionId: self.section,
+                action: {
+                    arguments.selectPreset(preset)
+                }
+            )
+        }
+    }
+}
+
+private func appearancePresetSelectionControllerEntries(presentationData: PresentationData, currentPreset: TelegramAppearancePreset) -> [AppearancePresetSelectionEntry] {
+    return TelegramAppearancePreset.allCases.enumerated().map { index, preset in
+        return .preset(index, presentationData.theme, preset, localizedAppearancePresetTitle(preset, strings: presentationData.strings), currentPreset == preset)
+    }
+}
+
+func appearancePresetSelectionController(context: AccountContext) -> ViewController {
+    var controller: ItemListController?
+
+    let arguments = AppearancePresetSelectionControllerArguments(selectPreset: { preset in
+        updateAppearancePreset(context: context, preset: preset, completion: { [weak controller] in
+            controller?.navigationController?.popViewController(animated: true)
+        })
+    })
+
+    let signal = combineLatest(
+        queue: .mainQueue(),
+        context.sharedContext.presentationData,
+        context.sharedContext.accountManager.sharedData(keys: [
+            ApplicationSpecificSharedDataKeys.appearancePresetSettings
+        ])
+    )
+    |> map { presentationData, sharedData -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        let currentPreset = sharedData.entries[ApplicationSpecificSharedDataKeys.appearancePresetSettings]?.get(AppearancePresetSettings.self)?.preset ?? AppearancePresetSettings.defaultSettings.preset
+
+        let controllerState = ItemListControllerState(
+            presentationData: ItemListPresentationData(presentationData),
+            title: .text(localizedAppearanceStylePresetTitle(strings: presentationData.strings)),
+            leftNavigationButton: nil,
+            rightNavigationButton: nil,
+            backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back)
+        )
+        let listState = ItemListNodeState(
+            presentationData: ItemListPresentationData(presentationData),
+            entries: appearancePresetSelectionControllerEntries(presentationData: presentationData, currentPreset: currentPreset),
+            style: .blocks
+        )
+
+        return (controllerState, (listState, arguments))
+    }
+
+    let controllerValue = ItemListController(context: context, state: signal)
+    controller = controllerValue
+    return controllerValue
 }
 
 public func themeSettingsController(context: AccountContext, focusOnItemTag: ThemeSettingsEntryTag? = nil) -> ViewController {
@@ -657,32 +1255,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
     let arguments = ThemeSettingsControllerArguments(context: context, selectTheme: { theme in
         selectThemeImpl?(theme)
     }, openStylePresetOptions: {
-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let actionSheet = ActionSheetController(presentationData: presentationData)
-        let presets: [TelegramAppearancePreset] = [.default, .paper, .blackGold]
-        let presetItems: [ActionSheetItem] = presets.map { preset in
-            ActionSheetButtonItem(title: preset.title, color: .accent, action: { [weak actionSheet] in
-                actionSheet?.dismissAnimated()
-                let _ = updateAppearancePresetSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
-                    return current.withUpdatedPreset(preset)
-                }).start()
-                let autoNightModeTriggered = context.sharedContext.currentPresentationData.with { $0 }.autoNightModeTriggered
-                let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
-                    return applyAppearancePreset(to: current, preset: preset, autoNightModeTriggered: autoNightModeTriggered)
-                }).start(completed: {
-                    presentCrossfadeControllerImpl?(true)
-                })
-            })
-        }
-        actionSheet.setItemGroups([
-            ActionSheetItemGroup(items: presetItems),
-            ActionSheetItemGroup(items: [
-                ActionSheetButtonItem(title: presentationData.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak actionSheet] in
-                    actionSheet?.dismissAnimated()
-                })
-            ])
-        ])
-        presentControllerImpl?(actionSheet, nil)
+        pushControllerImpl?(appearancePresetSelectionController(context: context))
     }, openTabsSettings: {
         pushControllerImpl?(rootTabSettingsController(context: context))
     }, openThemeSettings: {

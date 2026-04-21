@@ -198,6 +198,9 @@ def copy_profiles_from_directory(source_path, destination_path, team_id, bundle_
 
 
 def resolve_aps_environment_from_directory(source_path, team_id, bundle_id):
+    if not os.path.isdir(source_path):
+        return None
+
     for file_name in os.listdir(source_path):
         file_path = source_path + '/' + file_name
         if os.path.isfile(file_path):
@@ -225,6 +228,66 @@ def resolve_aps_environment_from_directory(source_path, team_id, bundle_id):
                         sys.exit(1)
                     return profile_dict['Entitlements']['aps-environment']
     return None
+
+
+def resolve_aps_environment_from_local_sources(team_id, bundle_id):
+    candidate_paths = [
+        os.path.expanduser('~/Library/MobileDevice/Provisioning Profiles'),
+        os.path.expanduser('~/Library/Developer/Xcode/UserData/Provisioning Profiles'),
+    ]
+
+    for candidate_path in candidate_paths:
+        aps_environment = resolve_aps_environment_from_directory(
+            source_path=candidate_path,
+            team_id=team_id,
+            bundle_id=bundle_id
+        )
+        if aps_environment is not None:
+            return aps_environment
+
+    return None
+
+
+def has_local_provisioning_profile(source_path, expected_application_identifier):
+    if not os.path.isdir(source_path):
+        return False
+
+    for file_name in os.listdir(source_path):
+        file_path = source_path + '/' + file_name
+        if os.path.isfile(file_path):
+            if not file_path.endswith('.mobileprovision'):
+                continue
+
+            profile_data = run_executable_with_output('openssl', arguments=[
+                'smime',
+                '-inform',
+                'der',
+                '-verify',
+                '-noverify',
+                '-in',
+                file_path
+            ], decode=False, stderr_to_stdout=False, check_result=True)
+
+            profile_dict = plistlib.loads(profile_data)
+            profile_name = profile_dict['Entitlements']['application-identifier']
+            if profile_name == expected_application_identifier:
+                return True
+
+    return False
+
+
+def has_local_provisioning_profile_in_default_paths(team_id, bundle_id):
+    candidate_paths = [
+        os.path.expanduser('~/Library/MobileDevice/Provisioning Profiles'),
+        os.path.expanduser('~/Library/Developer/Xcode/UserData/Provisioning Profiles'),
+    ]
+
+    expected_application_identifier = '{}.{}'.format(team_id, bundle_id)
+    for candidate_path in candidate_paths:
+        if has_local_provisioning_profile(candidate_path, expected_application_identifier):
+            return True
+
+    return False
 
 
 def copy_certificates_from_directory(source_path, destination_path):
@@ -328,8 +391,9 @@ class DirectoryCodesigningSource(CodesigningSource):
 
 
 class XcodeManagedCodesigningSource(CodesigningSource):
-    def __init__(self):
-        pass
+    def __init__(self, team_id, bundle_id):
+        self.team_id = team_id
+        self.bundle_id = bundle_id
 
     def load_data(self, working_dir):
         pass
@@ -338,6 +402,12 @@ class XcodeManagedCodesigningSource(CodesigningSource):
         pass
 
     def resolve_aps_environment(self):
+        aps_environment = resolve_aps_environment_from_local_sources(
+            team_id=self.team_id,
+            bundle_id=self.bundle_id
+        )
+        if aps_environment is not None:
+            return aps_environment
         return ""
 
     def use_xcode_managed_codesigning(self):

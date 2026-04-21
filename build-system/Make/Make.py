@@ -12,7 +12,7 @@ import glob
 from BuildEnvironment import resolve_executable, call_executable, run_executable_with_output, BuildEnvironmentVersions, BuildEnvironment
 from ProjectGeneration import generate
 from BazelLocation import locate_bazel
-from BuildConfiguration import CodesigningSource, GitCodesigningSource, DirectoryCodesigningSource, XcodeManagedCodesigningSource, BuildConfiguration, build_configuration_from_json
+from BuildConfiguration import CodesigningSource, GitCodesigningSource, DirectoryCodesigningSource, XcodeManagedCodesigningSource, BuildConfiguration, build_configuration_from_json, has_local_provisioning_profile_in_default_paths
 import RemoteBuild
 import TartBuild
 import GenerateProfiles
@@ -446,7 +446,10 @@ def resolve_codesigning(arguments, base_path, build_configuration, provisioning_
             bundle_id=build_configuration.bundle_id
         )
     elif arguments.xcodeManagedCodesigning is not None and arguments.xcodeManagedCodesigning == True:
-        profile_source = XcodeManagedCodesigningSource()
+        profile_source = XcodeManagedCodesigningSource(
+            team_id=build_configuration.team_id,
+            bundle_id=build_configuration.bundle_id
+        )
     else:
         raise Exception('Neither gitCodesigningRepository nor codesigningInformationPath are set')
 
@@ -538,6 +541,7 @@ def generate_project(bazel, arguments):
     bazel_command_line.set_build_number(arguments.buildNumber)
 
     disable_extensions = False
+    notification_extensions_only = False
     disable_provisioning_profiles = False
     project_include_release = False
     generate_dsym = False
@@ -549,18 +553,29 @@ def generate_project(bazel, arguments):
         disable_provisioning_profiles = arguments.disableProvisioningProfiles
     if arguments.projectIncludeRelease is not None:
         project_include_release = arguments.projectIncludeRelease
-    if arguments.xcodeManagedCodesigning is not None and arguments.xcodeManagedCodesigning == True:
-        disable_extensions = True
-    if arguments.generateDsym is not None:
-        generate_dsym = arguments.generateDsym
     if arguments.target is not None:
         target_name = arguments.target
+    if arguments.xcodeManagedCodesigning is not None and arguments.xcodeManagedCodesigning == True:
+        disable_extensions = True
+        if target_name == "Telegram":
+            build_configuration = build_configuration_from_json(path=arguments.configurationPath)
+            has_notification_profiles = (
+                has_local_provisioning_profile_in_default_paths(build_configuration.team_id, build_configuration.bundle_id + '.NotificationContent') and
+                has_local_provisioning_profile_in_default_paths(build_configuration.team_id, build_configuration.bundle_id + '.NotificationService')
+            )
+            has_wildcard_profile = has_local_provisioning_profile_in_default_paths(build_configuration.team_id, '*')
+            if has_notification_profiles or has_wildcard_profile:
+                disable_extensions = False
+                notification_extensions_only = True
+    if arguments.generateDsym is not None:
+        generate_dsym = arguments.generateDsym
     
     call_executable(['killall', 'Xcode'], check_result=False)
 
     xcodeproj_path = generate(
         build_environment=bazel_command_line.build_environment,
         disable_extensions=disable_extensions,
+        notification_extensions_only=notification_extensions_only,
         disable_provisioning_profiles=disable_provisioning_profiles,
         include_release=project_include_release,
         generate_dsym=generate_dsym,

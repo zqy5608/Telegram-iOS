@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import BuildConfig
 import AsyncDisplayKit
 import Postbox
 import TelegramCore
@@ -134,6 +135,41 @@ private enum AddedAccountsResult {
 private var testHasInstance = false
 
 public final class SharedAccountContextImpl: SharedAccountContext {
+    private static func supportsEncryptedApsNotifications() -> Bool {
+        guard let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty else {
+            return false
+        }
+        let appGroupIdentifier = "group.\(bundleId)"
+        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) != nil else {
+            return false
+        }
+        guard let builtInPlugInsPath = Bundle.main.builtInPlugInsPath else {
+            return false
+        }
+        let embeddedExtensions = (try? FileManager.default.contentsOfDirectory(atPath: builtInPlugInsPath)) ?? []
+        return embeddedExtensions.contains(where: { $0.hasSuffix(".appex") && $0.localizedCaseInsensitiveContains("NotificationService") })
+    }
+
+    private static func isCurrentApsSandboxEnvironment() -> Bool {
+        guard let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty else {
+            return false
+        }
+        let knownExtensionSuffixes = [
+            ".NotificationContent",
+            ".NotificationService",
+            ".Share",
+            ".Widget",
+            ".SiriIntents",
+            ".BroadcastUpload",
+            ".watchkitapp.watchkitextension",
+            ".watchkitapp",
+        ]
+        let baseAppBundleId = knownExtensionSuffixes.first(where: { bundleId.hasSuffix($0) }).map { suffix in
+            String(bundleId.dropLast(suffix.count))
+        } ?? bundleId
+        return BuildConfig(baseAppBundleId: baseAppBundleId).isApsEnvironmentSandbox
+    }
+
     public let mainWindow: Window1?
     public let applicationBindings: TelegramApplicationBindings
     public let sharedContainerPath: String
@@ -323,15 +359,9 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             guard let data else {
                 return nil
             }
-            let sandbox: Bool
-            #if DEBUG
-            sandbox = true
-            #else
-            sandbox = false
-            #endif
             return AuthorizationCodePushNotificationConfiguration(
                 token: hexString(data),
-                isSandbox: sandbox
+                isSandbox: Self.isCurrentApsSandboxEnvironment()
             )
         })
                 
@@ -1614,12 +1644,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
     
     public func updateNotificationTokensRegistration() {
-        let sandbox: Bool
-        #if DEBUG
-        sandbox = true
-        #else
-        sandbox = false
-        #endif
+        let sandbox = Self.isCurrentApsSandboxEnvironment()
         
         let settings = self.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings])
         |> map { sharedData -> (allAccounts: Bool, includeMuted: Bool) in
@@ -1649,6 +1674,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             var appliedVoipList: [Signal<Never, NoError>] = []
             var activeProductionUserIds = activeAccounts.map({ $0.1 }).filter({ !$0.account.testingEnvironment }).map({ $0.account.peerId.id })
             var activeTestingUserIds = activeAccounts.map({ $0.1 }).filter({ $0.account.testingEnvironment }).map({ $0.account.peerId.id })
+            let encryptApsNotifications = Self.supportsEncryptedApsNotifications()
             
             let allProductionUserIds = activeProductionUserIds
             let allTestingUserIds = activeTestingUserIds
@@ -1692,7 +1718,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                     }
                 } else {
                     if let apsNotificationToken {
-                        appliedAps = account.engine.accountData.registerNotificationToken(token: apsNotificationToken, type: .aps(encrypt: true), sandbox: sandbox, otherAccountUserIds: (account.account.testingEnvironment ? activeTestingUserIds : activeProductionUserIds).filter({ $0 != account.account.peerId.id }), excludeMutedChats: !settings.includeMuted)
+                        appliedAps = account.engine.accountData.registerNotificationToken(token: apsNotificationToken, type: .aps(encrypt: encryptApsNotifications), sandbox: sandbox, otherAccountUserIds: (account.account.testingEnvironment ? activeTestingUserIds : activeProductionUserIds).filter({ $0 != account.account.peerId.id }), excludeMutedChats: !settings.includeMuted)
                     } else {
                         appliedAps = .single(true)
                     }

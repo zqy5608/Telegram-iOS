@@ -190,6 +190,11 @@ API_AVAILABLE(ios(10))
     return @(APP_SPECIFIC_URL_SCHEME);
 }
 
+- (bool)isApsEnvironmentSandbox {
+    const char *apsEnvironment = APP_CONFIG_APS_ENVIRONMENT;
+    return strcmp(apsEnvironment, "development") == 0 || strcmp(apsEnvironment, "sandbox") == 0;
+}
+
 - (bool)isICloudEnabled {
     return APP_CONFIG_IS_ICLOUD_ENABLED;
 }

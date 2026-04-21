@@ -7,6 +7,21 @@ public enum TelegramAppearancePreset: String, Codable, CaseIterable {
     case paper
     case blackGold
 
+    private enum CodingKeys: String, CodingKey {
+        case value
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawValue = try container.decode(String.self, forKey: .value)
+        self = TelegramAppearancePreset(rawValue: rawValue) ?? .default
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.rawValue, forKey: .value)
+    }
+
     public var title: String {
         switch self {
         case .default:

@@ -4083,6 +4083,26 @@ private func appearanceSearchableItems(context: AccountContext) -> [SettingsSear
             }
         ),
         SettingsSearchableItem(
+            id: "appearance/style-preset",
+            title: localizedAppearanceStylePresetTitle(strings: strings),
+            alternate: [],
+            icon: icon,
+            breadcrumbs: [strings.Settings_Appearance],
+            present: { context, _, present in
+                present(.push, appearancePresetSelectionController(context: context))
+            }
+        ),
+        SettingsSearchableItem(
+            id: "appearance/tabs",
+            title: strings.PeerInfo_Topics_Tabs,
+            alternate: [],
+            icon: icon,
+            breadcrumbs: [strings.Settings_Appearance],
+            present: { context, _, present in
+                present(.push, rootTabSettingsController(context: context))
+            }
+        ),
+        SettingsSearchableItem(
             id: "appearance/animations",
             title: strings.Appearance_Animations.capitalized,
             alternate: [],

@@ -76,6 +76,12 @@ bool_flag(
 )
 
 bool_flag(
+    name = "notificationExtensionsOnly",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+bool_flag(
     name = "disableProvisioningProfiles",
     build_setting_default = False,
     visibility = ["//visibility:public"],
@@ -91,6 +97,13 @@ config_setting(
     name = "disableExtensionsSetting",
     flag_values = {
         ":disableExtensions": "True",
+    },
+)
+
+config_setting(
+    name = "notificationExtensionsOnlySetting",
+    flag_values = {
+        ":notificationExtensionsOnly": "True",
     },
 )
 
@@ -305,17 +318,21 @@ filegroup(
 
 alternate_icon_folders = [
     "BlackIcon",
+    "BlackGoldIcon",
     "BlackClassicIcon",
     "BlackFilledIcon",
     "BlueIcon",
     "BlueClassicIcon",
     "BlueFilledIcon",
-    "WhiteFilledIcon",
+    "MinimalIcon",
     "New1",
     "New2",
+    "PaperIcon",
     "Premium",
     "PremiumBlack",
     "PremiumTurbo",
+    "RetroIcon",
+    "WhiteFilledIcon",
 ]
 
 composer_icon_folders = ["Telegram"]
@@ -522,15 +539,20 @@ aps_fragment = "" if telegram_aps_environment == "" else """
 <string>{telegram_aps_environment}</string>
 """.format(telegram_aps_environment=telegram_aps_environment)
 
+application_identifier_fragment = """
+    <key>application-identifier</key>
+    <string>{telegram_team_id}.{telegram_bundle_id}</string>
+""".format(
+    telegram_team_id=telegram_team_id,
+    telegram_bundle_id=telegram_bundle_id
+)
+
 app_groups_fragment = """
     <key>com.apple.security.application-groups</key>
     <array>
         <string>group.{telegram_bundle_id}</string>
     </array>
-    <key>application-identifier</key>
-    <string>{telegram_team_id}.{telegram_bundle_id}</string>
 """.format(
-    telegram_team_id=telegram_team_id,
     telegram_bundle_id=telegram_bundle_id
 )
 
@@ -565,7 +587,27 @@ plist_fragment(
     extension = "entitlements",
     template = "".join([
         aps_fragment,
+        application_identifier_fragment,
         app_groups_fragment,
+        siri_fragment,
+        associated_domains_fragment,
+        icloud_fragment,
+        apple_pay_merchants_fragment,
+        unrestricted_voip_fragment,
+        carplay_fragment,
+        communication_notifications_fragment,
+        notification_filtering_fragment,
+        signin_fragment,
+        background_gpu_fragment,
+    ])
+)
+
+plist_fragment(
+    name = "TelegramEntitlementsNoAppGroups",
+    extension = "entitlements",
+    template = "".join([
+        aps_fragment,
+        application_identifier_fragment,
         siri_fragment,
         associated_domains_fragment,
         icloud_fragment,
@@ -616,7 +658,7 @@ plist_fragment(
     template =
     """
     <key>CFBundleDisplayName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     """
 )
 
@@ -949,7 +991,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.Share</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1023,7 +1065,7 @@ ios_extension(
     minimum_os_version = minimum_os_version,
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
-        "//conditions:default": "@build_configuration//provisioning:Share.mobileprovision",
+        "//conditions:default": ":Share_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:Share.mobileprovision",
     }),
     deps = [":ShareExtensionLib"],
     frameworks = [
@@ -1041,7 +1083,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.NotificationContent</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1130,7 +1172,7 @@ ios_extension(
     #ipa_post_processor = ":SetMinOsVersionNotificationContentExtension",
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
-        "//conditions:default": "@build_configuration//provisioning:NotificationContent.mobileprovision",
+        "//conditions:default": ":WildcardExtensions_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:NotificationContent.mobileprovision",
     }),
     deps = [":NotificationContentExtensionLib"],
     frameworks = [
@@ -1148,7 +1190,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.Widget</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1236,7 +1278,7 @@ ios_extension(
     #provides_main = True,
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
-        "//conditions:default": "@build_configuration//provisioning:Widget.mobileprovision",
+        "//conditions:default": ":Widget_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:Widget.mobileprovision",
     }),
     deps = [
         ":WidgetExtensionLib",
@@ -1261,7 +1303,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.SiriIntents</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1372,7 +1414,7 @@ ios_extension(
     #ipa_post_processor = ":SetMinOsVersionIntentsExtension",
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
-        "//conditions:default": "@build_configuration//provisioning:Intents.mobileprovision",
+        "//conditions:default": ":Intents_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:Intents.mobileprovision",
     }),
     deps = [":IntentsExtensionLib"],
     frameworks = [
@@ -1392,7 +1434,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.BroadcastUpload</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1467,7 +1509,7 @@ ios_extension(
     #ipa_post_processor = ":SetMinOsVersionBroadcastUploadExtension",
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
-        "//conditions:default": "@build_configuration//provisioning:BroadcastUpload.mobileprovision",
+        "//conditions:default": ":BroadcastUpload_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:BroadcastUpload.mobileprovision",
     }),
     deps = [":BroadcastUploadExtensionLib"],
     frameworks = [
@@ -1486,7 +1528,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.NotificationService</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1527,7 +1569,7 @@ ios_extension(
     minimum_os_version = minimum_os_version, # maintain the same minimum OS version across extensions
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
-        "//conditions:default": "@build_configuration//provisioning:NotificationService.mobileprovision",
+        "//conditions:default": ":WildcardExtensions_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:NotificationService.mobileprovision",
     }),
     deps = ["//Telegram/NotificationService:NotificationServiceExtensionLib"],
     frameworks = [
@@ -1555,11 +1597,11 @@ plist_fragment(
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>TeleDock</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>
@@ -1613,17 +1655,17 @@ plist_fragment(
     <key>NSCameraUsageDescription</key>
     <string>We need this so that you can take and share photos and videos.</string>
     <key>NSContactsUsageDescription</key>
-    <string>Telegram stores your contacts heavily encrypted in the cloud to let you connect with your friends across all your devices.</string>
+    <string>TeleDock stores your contacts heavily encrypted in the cloud to let you connect with your friends across all your devices.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>You can use Face ID to unlock the app.</string>
     <key>NSLocationAlwaysUsageDescription</key>
-    <string>When you send your location to your friends, Telegram needs access to show them a map. You also need this to send locations from an Apple Watch.</string>
+    <string>When you send your location to your friends, TeleDock needs access to show them a map. You also need this to send locations from an Apple Watch.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>When you send your location to your friends, Telegram needs access to show them a map.</string>
+    <string>When you send your location to your friends, TeleDock needs access to show them a map.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>We need this so that you can record and share voice messages and videos with sound.</string>
     <key>NSMotionUsageDescription</key>
-    <string>When you send your location to your friends, Telegram needs access to show them a map.</string>
+    <string>When you send your location to your friends, TeleDock needs access to show them a map.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>We need this so that you can share photos and videos from your photo library.</string>
     <key>NSPhotoLibraryUsageDescription</key>
@@ -1692,7 +1734,7 @@ plist_fragment(
                 <string>public.data</string>
             </array>
             <key>UTTypeDescription</key>
-            <string>Telegram iOS Color Theme File</string>
+            <string>TeleDock iOS Color Theme File</string>
             <key>UTTypeIconFiles</key>
             <array>
                 <string>BlueIcon@3x.png</string>
@@ -1718,6 +1760,90 @@ plist_fragment(
 )
 
 local_provisioning_profile(
+    name = "Share_local_profile",
+    profile_name = "iOS Team Provisioning Profile: {}.Share".format(telegram_bundle_id),
+    team_id = telegram_team_id,
+)
+
+xcode_provisioning_profile(
+   name = "Share_xcode_profile",
+   managed_by_xcode = True,
+   provisioning_profile = ":Share_local_profile",
+)
+
+local_provisioning_profile(
+    name = "NotificationContent_local_profile",
+    profile_name = "iOS Team Provisioning Profile: {}.NotificationContent".format(telegram_bundle_id),
+    team_id = telegram_team_id,
+)
+
+xcode_provisioning_profile(
+   name = "NotificationContent_xcode_profile",
+   managed_by_xcode = True,
+   provisioning_profile = ":NotificationContent_local_profile",
+)
+
+local_provisioning_profile(
+    name = "Widget_local_profile",
+    profile_name = "iOS Team Provisioning Profile: {}.Widget".format(telegram_bundle_id),
+    team_id = telegram_team_id,
+)
+
+xcode_provisioning_profile(
+   name = "Widget_xcode_profile",
+   managed_by_xcode = True,
+   provisioning_profile = ":Widget_local_profile",
+)
+
+local_provisioning_profile(
+    name = "Intents_local_profile",
+    profile_name = "iOS Team Provisioning Profile: {}.SiriIntents".format(telegram_bundle_id),
+    team_id = telegram_team_id,
+)
+
+xcode_provisioning_profile(
+   name = "Intents_xcode_profile",
+   managed_by_xcode = True,
+   provisioning_profile = ":Intents_local_profile",
+)
+
+local_provisioning_profile(
+    name = "BroadcastUpload_local_profile",
+    profile_name = "iOS Team Provisioning Profile: {}.BroadcastUpload".format(telegram_bundle_id),
+    team_id = telegram_team_id,
+)
+
+xcode_provisioning_profile(
+   name = "BroadcastUpload_xcode_profile",
+   managed_by_xcode = True,
+   provisioning_profile = ":BroadcastUpload_local_profile",
+)
+
+local_provisioning_profile(
+    name = "NotificationService_local_profile",
+    profile_name = "iOS Team Provisioning Profile: {}.NotificationService".format(telegram_bundle_id),
+    team_id = telegram_team_id,
+)
+
+xcode_provisioning_profile(
+   name = "NotificationService_xcode_profile",
+   managed_by_xcode = True,
+   provisioning_profile = ":NotificationService_local_profile",
+)
+
+local_provisioning_profile(
+    name = "WildcardExtensions_local_profile",
+    profile_name = "iOS Team Provisioning Profile: *",
+    team_id = telegram_team_id,
+)
+
+xcode_provisioning_profile(
+   name = "WildcardExtensions_xcode_profile",
+   managed_by_xcode = True,
+   provisioning_profile = ":WildcardExtensions_local_profile",
+)
+
+local_provisioning_profile(
     name = "Telegram_local_profile",
     profile_name = "iOS Team Provisioning Profile: {}".format(telegram_bundle_id),
     team_id = telegram_team_id,
@@ -1740,7 +1866,11 @@ ios_application(
         ":disableProvisioningProfilesSetting": None,
         "//conditions:default": ":Telegram_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:Telegram.mobileprovision",
     }),
-    entitlements = ":TelegramEntitlements.entitlements",
+    entitlements = select({
+        ":disableExtensionsSetting": ":TelegramEntitlementsNoAppGroups.entitlements",
+        ":notificationExtensionsOnlySetting": ":TelegramEntitlementsNoAppGroups.entitlements",
+        "//conditions:default": ":TelegramEntitlements.entitlements",
+    }),
     infoplists = [
         ":TelegramInfoPlist",
         ":BuildNumberInfoPlist",
@@ -1768,6 +1898,10 @@ ios_application(
     ],
     extensions = select({
         ":disableExtensionsSetting": [],
+        ":notificationExtensionsOnlySetting": [
+            ":NotificationContentExtension",
+            ":NotificationServiceExtension" + notificationServiceExtensionVersion,
+        ],
         "//conditions:default": [
             ":ShareExtension",
             ":NotificationContentExtension",
